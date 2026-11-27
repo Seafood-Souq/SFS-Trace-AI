@@ -1,0 +1,113 @@
+{
+ "doc_type": "trace_workbook",
+ "title": "Horizon trace summary, MJC3CM 0102U",
+ "issuer": "Horizon Fisheries Private Limited",
+ "document_date": "2026-07-25",
+ "readable": "yes",
+ "summary": "Lot MJC3CM 0102U: 1,584 pouches produced, 1,556 shipped on P03/26; raw lots 392K25, 394J25, 380K25, 359K25, 350J25.",
+ "refs": [
+  {
+   "kind": "catch_cert",
+   "value": "MVMOFA2026/01045"
+  },
+  {
+   "kind": "contract",
+   "value": "BPO12536"
+  }
+ ],
+ "lots": [
+  {
+   "code": "MJC3CM 0102U",
+   "role": "finished",
+   "quantity": 1584,
+   "uom": "pouches"
+  },
+  {
+   "code": "392K25",
+   "role": "raw_material"
+  },
+  {
+   "code": "394J25",
+   "role": "raw_material"
+  },
+  {
+   "code": "380K25",
+   "role": "raw_material"
+  },
+  {
+   "code": "359K25",
+   "role": "raw_material"
+  },
+  {
+   "code": "350J25",
+   "role": "raw_material"
+  }
+ ],
+ "events": [
+  {
+   "type": "transform",
+   "date": "2026-02-01",
+   "location": "Maandhoo Fisheries Complex",
+   "lots": [
+    {
+     "code": "MJC3CM 0102U",
+     "quantity": 1584,
+     "uom": "pouches"
+    }
+   ],
+   "input_lots": [
+    {
+     "code": "392K25"
+    },
+    {
+     "code": "394J25"
+    },
+    {
+     "code": "380K25"
+    },
+    {
+     "code": "359K25"
+    },
+    {
+     "code": "350J25"
+    }
+   ],
+   "quantity": 1584,
+   "uom": "pouches",
+   "refs": [
+    {
+     "kind": "catch_cert",
+     "value": "MVMOFA2026/01045"
+    }
+   ],
+   "page": 1
+  }
+ ],
+ "mass_balance": [
+  {
+   "lot": "MJC3CM 0102U",
+   "uom": "pouches",
+   "produced": 1584,
+   "samples": 21,
+   "discarded": 3,
+   "shipped": 1556,
+   "other": [
+    {
+     "label": "Issued to canteen",
+     "quantity": 4
+    }
+   ]
+  }
+ ],
+ "kdes": [
+  {
+   "name": "Catch area",
+   "value": "FAO 51"
+  },
+  {
+   "name": "Catch method",
+   "value": "Pole & line"
+  }
+ ],
+ "lot_code_notes": "MJC3CM 0102U: 0102 = production day 01, month 02."
+}

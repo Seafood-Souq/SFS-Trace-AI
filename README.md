@@ -1,0 +1,41 @@
+# SFS Trace
+
+Digital traceability prototype. Drop in any set of trace documents: scanned or text PDFs, handwritten forms, photos, Excel/CSV, Word, Outlook `.msg`/`.eml` (attachments are unpacked) and `.zip` or whole folders. You get:
+
+1. **Reading (Gemini):** every file is read with vision, in any language. Gemini pulls out the key data elements (KDEs): lots, pallets/SSCCs, containers, seals, PO/SO/customer orders, GRNs, delivery notes, best-before and production dates, quantities and units, vessels, catch certificates, mass balances, and any trace request or report claims. Each value is tied to its page.
+   For spreadsheets, Gemini maps the columns and the code then reads **every row**, so large warehouse exports are never summarised or cut short.
+2. **Linking and tracing (rules, no AI):** records are joined by lot, pallet/SSCC, container, seal, PO, trip, packing list and order numbers, so you can follow them forward (where did the lot go) and backward (raw lots, landings, catch). Mistyped references (5N41540A vs SN41540A) are still linked and are flagged. A copy of a document sent twice is counted once.
+3. **Checks:** where the lot code stops being recorded, mixed or relabelled pallets, supplier vs receiving quantity gaps, best-before mismatches, seal or container conflicts, POD coverage per order, a cargo ship named as the fishing vessel, unmatched BOL references, dates out of order, mass balance, stock still on hand that includes other lots, and empty or unreadable files.
+4. **AI review (Gemini):** cross-reads the linked trace for anything the rules missed, compares a submitted trace report claim by claim, and writes a plain-English summary.
+5. **Outputs:** a traceability summary report filled in from the documents (WWFc020 fields; editable, exports to .docx), a KDE spreadsheet per Critical Tracking Event (FSMA 204 layout, .csv), smart-form requests for each gap, and supplier profiles that learn each company's lot-code format and are fed back into later readings.
+
+## Run in Google AI Studio
+1. Upload this folder (zip) or import the GitHub repo into **Build**.
+2. In **Secrets**, check that `GEMINI_API_KEY` is set.
+3. Run. The pill at the top right shows **Gemini connected**.
+
+Model: the server tries `gemini-3.8-flash`, then 3.7 / 3.6 / 3.5 Flash, `gemini-3-flash-preview` and `gemini-2.5-flash`, and keeps the first one your key can use. To force a model, set `GEMINI_MODEL`.
+
+## Run locally
+```
+npm install
+GEMINI_API_KEY=... npm run dev        # http://localhost:3000
+```
+Production: `npm run build && npm start`.
+
+## How it is built
+- `server.ts`: Express server. It serves the app, takes uploads and runs every Gemini call, so the key never reaches the browser. Long scans run as background jobs that the browser polls.
+- `server/ingest.ts`: unpacks emails (with attachments, including nested emails), zips, Word, Excel/CSV, PDF and images. It flags 0-byte files (for example OneDrive placeholders) and skips email signature images.
+- `server/prompts.ts`: the extraction and review prompts and their JSON schemas.
+- `src/lib/engine.ts`: the records, links, trace, shipments and stages.
+- `src/lib/checks.ts`: the rule checks.
+- `src/lib/kde.ts`, `src/lib/report.ts`: the KDE table, the report and the exports.
+- `src/views/*`: the screens. Traces, profiles and file copies are kept in the browser (localStorage + IndexedDB).
+
+## Testing without a key
+`SFS_MOCK_DIR=test/fixtures/gyp npm run dev` replaces Gemini with stored answers for the GYP white-sauce pack, matched by file name. `node test/e2e.cjs "<folder with the GYP documents>" test/shots` runs the whole journey in headless Chrome. A second fixture set for the Horizon tuna pack is in `test/fixtures/horizon`.
+
+## Limits
+- This is a prototype: no logins and no shared database. Each browser keeps its own traces.
+- The tool cannot add data that was never recorded. When a warehouse books by container, the trace beyond that point is container-level, and the tool says so.
+- Very long scanned PDFs (50+ pages of handwriting) can take a few minutes, and may be read only in part. The document view shows when that happened.

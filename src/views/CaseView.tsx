@@ -1,0 +1,555 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import type { CaseMeta, Doc, Finding, Part, Stage } from '../lib/types';
+import { STAGE_LABEL, STAGE_ORDER } from '../lib/types';
+import { buildModel, runTrace, type Model, type Trace, type Shipment } from '../lib/engine';
+import { runChecks } from '../lib/checks';
+import { kdeRows, coverage, kdeCsv, seafoodKdes, KDE_COLUMNS, REQUIRED } from '../lib/kde';
+import { buildReport, exportDocx, download, reviewPayload } from '../lib/report';
+import { getFile } from '../lib/store';
+import { alnum, dateOnly, fmtDate, fmtN, fmtRange, variants } from '../lib/normalize';
+import { DropZone, Ext, Modal, Sev, size, useToast, type PickedFile } from '../components/ui';
+
+type Tab = 'overview' | 'trace' | 'docs' | 'data' | 'checks' | 'report';
+
+interface Props {
+  c: CaseMeta; update: (fn: (c: CaseMeta) => CaseMeta) => void; running: boolean;
+  onRetry: (ids?: string[]) => void; onStop: () => void; onAddFiles: (f: PickedFile[]) => void; onReview: () => void; onDelete: () => void;
+}
+
+export function CaseView({ c, update, running, onRetry, onStop, onAddFiles, onReview, onDelete }: Props) {
+  const [tab, setTab] = useState<Tab>('overview');
+  const [docSel, setDocSel] = useState<string | null>(null);
+  const [ask, setAsk] = useState<{ to: string; question: string } | null>(null);
+  const [toast, showToast] = useToast();
+
+  const m = useMemo(() => buildModel(c), [c.docs, c.parts]);
+  const t = useMemo(() => (c.lot ? runTrace(m, c.lot, [...c.aliases, ...(c.aiReview?.lot_aliases ?? [])]) : null), [m, c.lot, c.aliases, c.aiReview?.lot_aliases]);
+  const findings = useMemo(() => (t ? runChecks(c, m, t) : []), [m, t, c.docs]);
+  const aiFindings: Finding[] = useMemo(() => (c.aiReview?.findings ?? []).map((f, i) => ({ id: 'ai' + i, sev: f.sev, title: f.title, detail: f.detail, impact: f.impact, docs: (f.docs ?? []).filter(d => m.docs.has(d)), source: 'ai', ask: f.ask_to && f.ask_question ? { to: f.ask_to, question: f.ask_question } : undefined })), [c.aiReview, m]);
+  const allF = [...findings, ...aiFindings];
+
+  const counts = { total: c.docs.filter(d => d.status !== 'skipped').length, done: c.docs.filter(d => d.status === 'done').length, reading: c.docs.filter(d => d.status === 'reading').length, queued: c.docs.filter(d => d.status === 'queued').length, failed: c.docs.filter(d => d.status === 'failed').length };
+  const pct = counts.total ? Math.round(((counts.done + c.docs.filter(d => ['failed', 'empty', 'unsupported'].includes(d.status)).length) / counts.total) * 100) : 0;
+  const openDoc = (id: string) => { setDocSel(id); setTab('docs'); window.scrollTo({ top: 0 }); };
+  const crit = allF.filter(f => f.sev === 'critical').length, maj = allF.filter(f => f.sev === 'major').length;
+
+  const [lotDraft, setLotDraft] = useState(c.lot); const [aliasDraft, setAliasDraft] = useState(c.aliases.join(', '));
+  useEffect(() => { setLotDraft(c.lot); setAliasDraft(c.aliases.join(', ')); }, [c.lot, c.aliases.join(',')]);
+  const applyLot = () => update(x => ({ ...x, lot: lotDraft.trim(), aliases: aliasDraft.split(',').map(s => s.trim()).filter(Boolean) }));
+
+  const elapsed = c.readStarted && c.readFinished ? Math.max(1, Math.round((Date.parse(c.readFinished) - Date.parse(c.readStarted)) / 60000)) : null;
+
+  return (
+    <div className="page">
+      <div className="casehead">
+        <div>
+          <div className="h1">{c.name}</div>
+          <div className="sub">{t?.product ? t.product + ' · ' : ''}{counts.done} of {counts.total} documents read{elapsed ? ` in ${elapsed} min` : ''}{c.requestedAt ? ` · request received ${new Date(c.requestedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</div>
+        </div>
+        <div className="lotbox">
+          <span className="small muted" style={{ fontWeight: 700 }}>LOT</span>
+          <input value={lotDraft} onChange={e => setLotDraft(e.target.value)} placeholder="lot code" onKeyDown={e => e.key === 'Enter' && applyLot()} />
+          <input value={aliasDraft} onChange={e => setAliasDraft(e.target.value)} placeholder="also written as…" style={{ width: 150, fontWeight: 500 }} onKeyDown={e => e.key === 'Enter' && applyLot()} />
+          <select value={c.direction} onChange={e => update(x => ({ ...x, direction: e.target.value as any }))} style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '7px 8px' }}>
+            <option value="both">Both ways</option><option value="forward">Forward</option><option value="backward">Backward</option>
+          </select>
+          {(lotDraft !== c.lot || aliasDraft !== c.aliases.join(', ')) && <button className="btn sm" onClick={applyLot}>Trace</button>}
+        </div>
+      </div>
+
+      {(c.status === 'processing' || running || counts.queued > 0 || counts.reading > 0) && (
+        <div className="card pad" style={{ marginTop: 12 }}>
+          <div className="proc"><span className="spin" /><div className="grow"><b>Reading documents with Gemini</b> <span className="muted small">· {counts.done} done, {counts.reading} reading, {counts.queued} waiting{counts.failed ? `, ${counts.failed} failed` : ''}. Scans and handwriting take longer. You can look around while it works.</span>
+            <div className="progress" style={{ marginTop: 8 }}><span style={{ width: pct + '%' }} /></div></div>
+            <button className="btn ghost sm" onClick={onStop}>Pause</button></div>
+        </div>
+      )}
+      {!running && counts.failed > 0 && <div className="note amber" style={{ marginTop: 12 }}><b>{counts.failed} document{counts.failed > 1 ? 's' : ''} could not be read.</b> <button className="link" onClick={() => onRetry()}>Retry</button> or open Documents to see why.</div>}
+      {!running && counts.queued > 0 && c.status === 'ready' && <div className="note" style={{ marginTop: 12 }}>Reading is paused. <button className="link" onClick={() => onRetry([])}>Resume</button></div>}
+
+      <div className="tabs">
+        {([['overview', 'Overview'], ['trace', 'Trace'], ['docs', 'Documents', counts.total], ['data', 'KDEs'], ['checks', 'Checks', crit + maj], ['report', 'Report']] as [Tab, string, number?][]).map(([k, l, n]) => (
+          <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{n !== undefined && n > 0 && <span className={'count' + (k === 'checks' ? (crit ? ' red' : ' amber') : '')}>{n}</span>}</button>
+        ))}
+        <div style={{ marginLeft: 'auto' }} />
+      </div>
+
+      {!c.lot && tab !== 'docs' && <div className="note amber" style={{ marginBottom: 16 }}>{counts.done ? 'No lot code found yet. Type the lot to trace in the box above.' : 'The lot to trace will be picked up from the request email or the documents once they are read, or type it above.'}</div>}
+
+      {tab === 'overview' && t && <Overview c={c} m={m} t={t} findings={allF} openDoc={openDoc} goChecks={() => setTab('checks')} onReview={onReview} />}
+      {tab === 'trace' && t && <TraceTab m={m} t={t} openDoc={openDoc} c={c} />}
+      {tab === 'docs' && <DocsTab c={c} m={m} t={t} sel={docSel} setSel={setDocSel} onRetry={onRetry} onAddFiles={onAddFiles} />}
+      {tab === 'data' && t && <DataTab m={m} t={t} c={c} openDoc={openDoc} />}
+      {tab === 'checks' && t && <ChecksTab findings={findings} ai={aiFindings} c={c} m={m} openDoc={openDoc} onAsk={setAsk} onReview={onReview} />}
+      {tab === 'report' && t && <ReportTab c={c} m={m} t={t} findings={findings} update={update} showToast={showToast} />}
+      {tab !== 'docs' && !t && c.lot === '' && null}
+
+      <div className="spread" style={{ marginTop: 40 }}>
+        <span className="small muted">AI reads the documents; linking, quantities and checks are done by rules you can inspect. Check flagged items against the originals.</span>
+        <div className="row">
+          {t && <button className="link" onClick={() => download(`${alnum(c.name)}_trace.json`, JSON.stringify({ case: { ...c, parts: c.parts.map(p => ({ ...p, sheets: undefined })) }, trace: { ...t, hits: Object.fromEntries(t.hits) }, findings, payload: reviewPayload(c, m, t, findings) }, null, 2), 'application/json')}>Download raw data</button>}
+          <button className="link" style={{ color: 'var(--red-d)' }} onClick={() => { if (confirm('Delete this trace and its files from this browser?')) onDelete(); }}>Delete trace</button>
+        </div>
+      </div>
+      {ask && <AskModal ask={ask} lot={c.lot} onClose={() => setAsk(null)} showToast={showToast} />}
+      {toast}
+    </div>
+  );
+}
+
+/* ================================================================== */
+/* Overview                                                            */
+/* ================================================================== */
+
+function Chain({ t }: { t: Trace }) {
+  const st = t.stages.filter(s => s.recs.length);
+  if (!st.length) return <div className="sub">No stage of the chain links to this lot yet.</div>;
+  return (
+    <div className="chain">
+      {st.map((s, i) => {
+        const q = s.lotQty ?? s.qty, u = s.lotQty !== undefined ? s.lotUom : s.uom;
+        return (
+          <React.Fragment key={s.stage}>
+            {i > 0 && <div className="arrow">→</div>}
+            <div className={`stage ${s.level ?? 'none'}${t.breakAt === s.stage ? ' break' : ''}`}>
+              <div className="lvl">{s.level === 'lot' ? 'Lot level' : s.level === 'shipment' ? 'Container level' : s.level === 'upstream' ? 'Source' : '—'}</div>
+              <div className="nm">{STAGE_LABEL[s.stage]}</div>
+              <div><span className="q">{q !== undefined ? fmtN(q) : '–'}</span> <span className="u">{u ?? ''}</span></div>
+              {s.lotQty !== undefined && s.qty !== undefined && s.qty !== s.lotQty && <div className="d">of {fmtN(s.qty)} {s.uom} in total</div>}
+              <div className="d">{s.dateFrom ? fmtRange(dateOnly(s.dateFrom), dateOnly(s.dateTo)) : ''}</div>
+              <div className="d">{s.docs.length} doc{s.docs.length !== 1 ? 's' : ''}{s.shipments > 1 && STAGE_ORDER.indexOf(s.stage) >= STAGE_ORDER.indexOf('factory_dispatch') ? ` · ${s.shipments} shipments` : ''}</div>
+            </div>
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
+function Overview({ c, m, t, findings, openDoc, goChecks, onReview }: { c: CaseMeta; m: Model; t: Trace; findings: Finding[]; openDoc: (id: string) => void; goChecks: () => void; onReview: () => void }) {
+  const ships = t.shipments.filter(s => !s.key.startsWith('doc:'));
+  const orders = new Map<string, boolean>(); ships.forEach(s => s.orders.forEach(o => orders.set(alnum(o.order), (orders.get(alnum(o.order)) ?? false) || o.pod)));
+  const onHand = ships.reduce((a, s) => a + (s.onHand ?? 0), 0);
+  const top = findings.filter(f => f.sev === 'critical' || f.sev === 'major').slice(0, 6);
+  const ai = c.aiReview;
+  return (
+    <div className="stack">
+      {!t.matchedCodes.length && <div className="note red"><b>Lot {c.lot} was not found in the documents.</b> Check the spelling or add the way it is written in the documents as an alias.</div>}
+      <div className="card pad">
+        <div className="spread" style={{ marginBottom: 10 }}><h3 style={{ margin: 0 }}>Chain for lot {c.lot}{t.matchedCodes.length > 1 ? <span className="muted small" style={{ fontWeight: 600 }}> · found as {[...new Set(t.matchedCodes)].slice(0, 4).join(', ')}</span> : null}</h3>
+          <div className="legend"><span><i style={{ background: 'var(--green)' }} />lot recorded</span><span><i style={{ background: 'var(--amber)' }} />only container / order recorded</span><span><i style={{ background: 'var(--blue)' }} />source</span></div></div>
+        <Chain t={t} />
+        {t.breakAt && <div className="note amber" style={{ marginTop: 10 }}>From <b>{STAGE_LABEL[t.breakAt]}</b> onwards no document records the lot code. The trace continues through container, pallet and order numbers, so it shows which customers got stock <i>from the container</i>, not necessarily from this lot.</div>}
+      </div>
+      <div className="kpis">
+        <div className="kpi"><div className="v">{c.docs.filter(d => d.status === 'done').length}</div><div className="l">documents read</div></div>
+        <div className="kpi"><div className="v">{ships.length}</div><div className="l">shipments / containers</div></div>
+        <div className="kpi"><div className="v">{orders.size ? `${[...orders.values()].filter(Boolean).length}/${orders.size}` : '–'}</div><div className="l">orders with proof of delivery</div></div>
+        <div className="kpi"><div className="v">{ships.some(s => s.received !== undefined) ? fmtN(onHand) : '–'}</div><div className="l">still in warehouse {ships[0]?.uom ? `(${ships[0].uom})` : ''}</div></div>
+        <div className="kpi"><div className="v" style={{ color: findings.some(f => f.sev === 'critical') ? 'var(--red)' : 'inherit' }}>{findings.filter(f => f.sev === 'critical').length} / {findings.filter(f => f.sev === 'major').length}</div><div className="l">critical / major findings</div></div>
+      </div>
+      <div className="grid2">
+        <div className="card pad">
+          <div className="spread"><h3 style={{ margin: 0 }}>What needs attention</h3><button className="link" onClick={goChecks}>All checks →</button></div>
+          <div className="stack" style={{ gap: 10, marginTop: 12 }}>
+            {top.map(f => <FindingCard key={f.id} f={f} m={m} openDoc={openDoc} compact />)}
+            {!top.length && <div className="sub">No critical or major findings.</div>}
+          </div>
+        </div>
+        <div className="stack">
+          <div className="card pad">
+            <div className="spread"><h3 style={{ margin: 0 }}>AI review <span className="ai">Gemini</span></h3><button className="link" onClick={onReview}>{ai?.at ? 'Run again' : ai ? '' : 'Run review'}</button></div>
+            {ai && !ai.at && !ai.error ? <div className="proc" style={{ marginTop: 12 }}><span className="spin" /><span className="sub">Reviewing the linked documents…</span></div>
+              : ai?.error ? <div className="note red" style={{ marginTop: 10 }}>{ai.error}</div>
+              : ai?.narrative ? <p className="sub" style={{ marginTop: 10, color: 'var(--ink)', whiteSpace: 'pre-wrap' }}>{ai.narrative}</p>
+              : <p className="sub" style={{ marginTop: 10 }}>Runs automatically once all documents are read: cross-checks the documents against each other and against any trace report.</p>}
+          </div>
+          <div className="card pad">
+            <h3>Upstream / source</h3>
+            {t.upstreamLots.length || t.vessels.some(v => v.role === 'fishing') ? (
+              <dl className="kv">
+                {t.upstreamLots.length > 0 && <><dt>Input lots</dt><dd className="mono">{t.upstreamLots.slice(0, 20).join(', ')}{t.upstreamLots.length > 20 ? ` +${t.upstreamLots.length - 20}` : ''}</dd></>}
+                {t.vessels.some(v => v.role === 'fishing') && <><dt>Vessels named</dt><dd>{[...new Set(t.vessels.filter(v => v.role === 'fishing').map(v => v.name))].slice(0, 12).join(', ')}</dd></>}
+                {t.prodDate?.length ? <><dt>Production</dt><dd>{t.prodDate.map(fmtDate).join(', ')}</dd></> : null}
+                {t.bbe?.length ? <><dt>Best-before</dt><dd>{t.bbe.map(fmtDate).join(', ')}</dd></> : null}
+              </dl>
+            ) : <div className="sub">No raw-material or source documents link to this lot.</div>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ================================================================== */
+/* Trace                                                               */
+/* ================================================================== */
+
+function TraceTab({ m, t, openDoc, c }: { m: Model; t: Trace; openDoc: (id: string) => void; c: CaseMeta }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+  const ships = t.shipments.filter(s => !s.key.startsWith('doc:'));
+  const sites = t.shipments.filter(s => s.key.startsWith('doc:'));
+  const docName = (id: string) => m.docs.get(id)?.extraction?.title ?? m.docs.get(id)?.name ?? id;
+  const search = useMemo(() => {
+    const qq = alnum(q); if (qq.length < 3) return null;
+    const recs = m.recs.filter(r => r.ids.some(i => variants(i.value).some(v => v.includes(qq))) || r.lots.some(l => l.norm.includes(qq)) || alnum(r.vessel ?? '').includes(qq));
+    return recs.slice(0, 200);
+  }, [q, m]);
+  return (
+    <div className="stack">
+      <div className="spread">
+        <div className="sub">Every shipment that carries lot <b>{c.lot}</b>, from the factory to the customer. Click a row for the records behind it.</div>
+        <input className="searchbox" placeholder="Find any pallet, SSCC, container, order, lot, vessel…" value={q} onChange={e => setQ(e.target.value)} />
+      </div>
+      {search && (
+        <div className="card pad">
+          <h3>{search.length} record{search.length !== 1 ? 's' : ''} mention “{q}”</h3>
+          <RecTable recs={search.map(r => r.id)} m={m} t={t} openDoc={openDoc} />
+        </div>
+      )}
+      <div className="card tablewrap">
+        <table className="t">
+          <thead><tr><th>Shipment</th><th>Refs</th><th>Dispatched</th><th className="num">Lot qty</th><th className="num">Received</th><th className="num">Out</th><th className="num">On hand</th><th>Best-before</th><th>Orders (POD)</th><th>Link</th></tr></thead>
+          <tbody>
+            {ships.map(s => {
+              const disp = s.stages.factory_dispatch ?? s.stages.transport;
+              const lotq = disp?.lotQty ?? s.stages.warehouse_receipt?.lotQty;
+              return (
+                <React.Fragment key={s.key}>
+                  <tr className="click" onClick={() => setOpen(open === s.key ? null : s.key)}>
+                    <td><b className="mono">{s.containers[0] ?? s.label}</b>{s.containers.length > 1 && <div className="small muted">+ {s.containers.slice(1).join(', ')}</div>}{s.seals.length > 0 && <div className="small muted">seal {s.seals.join(', ')}</div>}</td>
+                    <td className="small">{s.refs.slice(0, 3).map(r => r.value).join(', ')}</td>
+                    <td className="small">{disp?.dateFrom ? fmtDate(dateOnly(disp.dateFrom)) : '–'}</td>
+                    <td className="num">{lotq !== undefined ? fmtN(lotq) : '–'}{s.otherLots.length > 0 && <div><span className="tag amber" title={s.otherLots.join(', ')}>+{s.otherLots.length} other lot{s.otherLots.length > 1 ? 's' : ''}</span></div>}</td>
+                    <td className="num">{s.received !== undefined ? fmtN(s.received) : '–'}</td>
+                    <td className="num">{s.dispatched !== undefined ? fmtN(s.dispatched) : '–'}</td>
+                    <td className="num">{s.onHand !== undefined ? fmtN(s.onHand) : '–'}</td>
+                    <td className="small">{[...new Set(s.bbes.map(b => b.value.slice(0, 7)))].map(b => fmtDate(b)).join(', ')}</td>
+                    <td><div className="chips">{s.orders.slice(0, 6).map(o => <span key={o.order} className={'tag ' + (o.pod ? 'green' : '')} title={`${fmtN(o.qty)} ${o.uom ?? ''} ${o.date ?? ''} ${o.customer ?? ''}`}>{o.order}{o.pod ? ' ✓' : ''}</span>)}{s.orders.length > 6 && <span className="tag">+{s.orders.length - 6}</span>}</div></td>
+                    <td>{s.lotLevel && Object.values(s.stages).some(x => x?.level === 'shipment') ? <span className="tag amber">lot lost in warehouse</span> : s.lotLevel ? <span className="tag green">lot level</span> : <span className="tag amber">container level</span>}</td>
+                  </tr>
+                  {open === s.key && <tr><td colSpan={10} style={{ background: 'var(--bg)' }}><ShipmentDetail s={s} m={m} t={t} openDoc={openDoc} /></td></tr>}
+                </React.Fragment>
+              );
+            })}
+            {!ships.length && <tr><td colSpan={10} className="muted" style={{ padding: 24, textAlign: 'center' }}>No shipments link to this lot.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {sites.length > 0 && (
+        <div className="card pad">
+          <h3>Factory and source records for the lot</h3>
+          <RecTable recs={sites.flatMap(s => s.recs)} m={m} t={t} openDoc={openDoc} />
+        </div>
+      )}
+      {[...t.hits].some(([, h]) => h.level === 'upstream') && (
+        <div className="card pad">
+          <h3>Upstream: raw material, landing and catch</h3>
+          <RecTable recs={[...t.hits].filter(([, h]) => h.level === 'upstream').map(([k]) => k)} m={m} t={t} openDoc={openDoc} />
+        </div>
+      )}
+      <div className="small muted">Documents in this trace: {[...new Set([...t.hits.keys()].map(k => m.byId.get(k)!.docId))].map(d => docName(d)).join(' · ')}</div>
+    </div>
+  );
+}
+
+function ShipmentDetail({ s, m, t, openDoc }: { s: Shipment; m: Model; t: Trace; openDoc: (id: string) => void }) {
+  return (
+    <div className="stack" style={{ gap: 10, padding: '6px 2px' }}>
+      <div className="chips">{STAGE_ORDER.filter(st => s.stages[st]).map(st => { const q = s.stages[st]!; return <span key={st} className={'tag ' + (q.level === 'lot' ? 'green' : 'amber')}>{STAGE_LABEL[st]}: {q.lotQty !== undefined ? fmtN(q.lotQty) + ' lot / ' : ''}{q.qty !== undefined ? fmtN(q.qty) + ' ' + (q.uom ?? '') : '–'}</span>; })}</div>
+      {s.orders.length > 0 && <div className="small"><b>Orders:</b> {s.orders.map(o => `${o.order} (${fmtN(o.qty)} ${o.uom ?? ''}${o.date ? ', ' + fmtDate(dateOnly(o.date)) : ''}${o.customer ? ', ' + o.customer : ''}${o.pod ? ', POD ✓' : ', no POD'})`).join(' · ')}</div>}
+      <RecTable recs={s.recs} m={m} t={t} openDoc={openDoc} />
+    </div>
+  );
+}
+
+function RecTable({ recs, m, t, openDoc }: { recs: string[]; m: Model; t: Trace; openDoc: (id: string) => void }) {
+  const [all, setAll] = useState(false);
+  const rows = recs.map(r => m.byId.get(r)!).filter(r => r && r.src !== 'lot')
+    .sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage) || (a.date ?? '').localeCompare(b.date ?? ''));
+  const shown = all ? rows : rows.slice(0, 40);
+  return (
+    <div className="tablewrap" style={{ background: '#fff', borderRadius: 10, border: '1px solid var(--line)' }}>
+      <table className="t">
+        <thead><tr><th>Stage</th><th>Date</th><th>Lot</th><th className="num">Qty</th><th>Identifiers</th><th>Where / who</th><th>Document</th></tr></thead>
+        <tbody>
+          {shown.map(r => (
+            <tr key={r.id}>
+              <td className="small"><b>{STAGE_LABEL[r.stage]}</b>{r.event && <div className="muted">{r.event}</div>}</td>
+              <td className="small">{fmtDate(r.date)}</td>
+              <td className="small mono">{r.lots.map(l => l.code).join(', ') || <span className="muted">not recorded</span>}{r.labelLot && <div className="muted">label: {r.labelLot}</div>}</td>
+              <td className="num">{r.qty !== undefined ? fmtN(r.qty) : ''} <span className="muted small">{r.uom ?? ''}</span></td>
+              <td className="small"><div className="chips">{r.ids.slice(0, 6).map((i, k) => <span key={k} className="tag" title={i.kind}>{i.kind}: {i.value}</span>)}</div>{r.note && <div className="muted" style={{ marginTop: 3 }}>{r.note}</div>}</td>
+              <td className="small">{r.party}{r.counterparty ? ' → ' + r.counterparty : ''}{r.vessel ? ` · vessel ${r.vessel}` : ''}</td>
+              <td className="small"><button className="link" onClick={() => openDoc(r.docId)}>{(m.docs.get(r.docId)?.extraction?.title ?? m.docs.get(r.docId)?.name ?? '').slice(0, 50)}</button>{r.page ? <span className="muted"> p.{r.page}</span> : r.sheetRow ? <span className="muted"> {r.sheetRow}</span> : null}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length > 40 && !all && <div style={{ padding: 10 }}><button className="link" onClick={() => setAll(true)}>Show all {rows.length} records</button></div>}
+    </div>
+  );
+}
+
+/* ================================================================== */
+/* Documents                                                           */
+/* ================================================================== */
+
+function DocsTab({ c, m, t, sel, setSel, onRetry, onAddFiles }: { c: CaseMeta; m: Model; t: Trace | null; sel: string | null; setSel: (s: string) => void; onRetry: (ids?: string[]) => void; onAddFiles: (f: PickedFile[]) => void }) {
+  const roots = c.docs.filter(d => !d.parentId || !c.docs.some(x => x.id === d.parentId));
+  const kids = (id: string) => c.docs.filter(d => d.parentId === id);
+  const cur = c.docs.find(d => d.id === sel) ?? c.docs.find(d => d.status === 'done') ?? c.docs[0];
+  const inTrace = useMemo(() => new Set(t ? [...t.hits.keys()].map(k => m.byId.get(k)!.docId) : []), [t, m]);
+  const Item = ({ d, depth }: { d: Doc; depth: number }) => (
+    <>
+      <div className={'docitem' + (cur?.id === d.id ? ' on' : '')} style={{ marginLeft: depth * 16 }} onClick={() => setSel(d.id)}>
+        <Ext name={d.name} />
+        <div className="grow">
+          <div className="nm">{d.extraction?.title || d.name}</div>
+          <div className="meta">{d.extraction ? d.extraction.doc_type.replace(/_/g, ' ') + ' · ' : ''}{d.path ? d.path + ' · ' : ''}{size(d.size)}{inTrace.has(d.id) && <span className="tag green" style={{ marginLeft: 6, fontSize: 9.5, padding: '0 5px' }}>in trace</span>}</div>
+        </div>
+        <span className={'st ' + d.status}>{d.status === 'reading' ? <span className="spin" style={{ width: 12, height: 12 }} /> : d.status === 'done' ? (d.extraction?.readable === 'yes' ? 'read' : d.extraction?.readable === 'partial' ? 'partly' : 'unreadable') : d.status}</span>
+      </div>
+      {kids(d.id).map(k => <Item key={k.id} d={k} depth={depth + 1} />)}
+    </>
+  );
+  return (
+    <div className="docs">
+      <div className="stack" style={{ gap: 12 }}>
+        <div className="card doclist">{roots.map(d => <Item key={d.id} d={d} depth={0} />)}</div>
+        <DropZone compact onFiles={onAddFiles} />
+      </div>
+      {cur ? <DocDetail d={cur} part={c.parts.find(p => p.id === cur.id)} m={m} onRetry={onRetry} c={c} /> : <div className="card pad sub">No documents.</div>}
+    </div>
+  );
+}
+
+function DocDetail({ d, part, m, onRetry, c }: { d: Doc; part?: Part; m: Model; onRetry: (ids?: string[]) => void; c: CaseMeta }) {
+  const x = d.extraction;
+  const recs = m.recs.filter(r => r.docId === d.id);
+  const [page, setPage] = useState<number | undefined>(undefined);
+  useEffect(() => setPage(undefined), [d.id]);
+  const parent = d.parentId ? c.docs.find(p => p.id === d.parentId) : undefined;
+  return (
+    <div className="stack" style={{ gap: 14 }}>
+      <div className="card pad">
+        <div className="spread">
+          <div className="grow"><div style={{ fontWeight: 700, fontSize: 15 }}>{x?.title || d.name}</div>
+            <div className="sub">{d.name}{parent ? ` · from ${parent.name}` : ''}{d.pages ? ` · ${d.pages} pages` : ''}{d.model ? ` · read by ${d.model}${d.ms ? ` in ${Math.round(d.ms / 1000)}s` : ''}` : ''}</div></div>
+          {(d.status === 'done' || d.status === 'failed') && <button className="btn ghost sm" onClick={() => onRetry([d.id])}>{d.status === 'failed' ? 'Retry' : 'Read again'}</button>}
+          {d.status === 'skipped' && ['pdf', 'image', 'sheet', 'docx', 'email', 'text'].includes(d.partKind) && <button className="btn ghost sm" onClick={() => onRetry([d.id])}>Read anyway</button>}
+          {m.copies.has(d.id) && <span className="tag amber">copy of another document, counted once</span>}
+        </div>
+        {d.error && <div className="note red" style={{ marginTop: 10 }}>{d.error}</div>}
+        {d.note && <div className="note amber" style={{ marginTop: 10 }}>{d.note}</div>}
+        {x && <>
+          <p style={{ marginTop: 10, fontSize: 13, lineHeight: 1.5 }}>{x.summary}</p>
+          {x.readable !== 'yes' && <div className="note amber" style={{ marginTop: 8 }}>{x.readable === 'no' ? 'Not readable' : 'Partly readable'}{x.readability_note ? ': ' + x.readability_note : ''}</div>}
+          <div className="facts" style={{ marginTop: 12 }}>
+            <dl className="kv">
+              <dt>Type</dt><dd>{x.doc_type.replace(/_/g, ' ')}</dd>
+              {x.issuer && <><dt>Issuer</dt><dd>{x.issuer}</dd></>}
+              {x.document_date && <><dt>Date</dt><dd>{fmtDate(x.document_date)}</dd></>}
+              {x.languages?.length ? <><dt>Language</dt><dd>{x.languages.join(', ')}</dd></> : null}
+              {x.lot_code_notes && <><dt>Lot code</dt><dd>{x.lot_code_notes}</dd></>}
+              {x.trace_request?.lot_code && <><dt>Trace request</dt><dd>{[x.trace_request.lot_code, x.trace_request.best_before, x.trace_request.product, x.trace_request.requested_at && 'at ' + x.trace_request.requested_at, x.trace_request.deadline && 'due ' + x.trace_request.deadline].filter(Boolean).join(' · ')}</dd></>}
+            </dl>
+            <div>
+              {x.refs?.length ? <div className="chips">{x.refs.slice(0, 30).map((r, i) => <span key={i} className="tag" title={r.kind}><b>{r.kind}</b> {r.value}</span>)}</div> : null}
+              {x.lots?.length ? <div className="chips" style={{ marginTop: 6 }}>{x.lots.slice(0, 30).map((l, i) => <span key={i} className="tag blue" title={[l.product, l.best_before].filter(Boolean).join(' ')}>lot {l.code}{l.quantity ? ` · ${fmtN(l.quantity)} ${l.uom ?? ''}` : ''}</span>)}</div> : null}
+            </div>
+          </div>
+          <div className="small muted" style={{ marginTop: 10 }}>{x.events?.length ?? 0} events · {x.units?.length ?? 0} pallets/units · {recs.filter(r => r.src === 'row').length} spreadsheet rows read · {x.kdes?.length ?? 0} other KDEs{x.report_claims?.length ? ` · ${x.report_claims.length} report claims` : ''}{(x as any).__truncated ? ' · output was cut short (very long document)' : ''}</div>
+          {x.events?.length ? (
+            <div className="tablewrap" style={{ marginTop: 10, border: '1px solid var(--line)', borderRadius: 10 }}>
+              <table className="t"><thead><tr><th>Event</th><th>Date</th><th>Lots</th><th className="num">Qty</th><th>Container / seal / vessel</th><th>Page</th></tr></thead>
+                <tbody>{x.events.slice(0, 60).map((e, i) => (
+                  <tr key={i}><td className="small"><b>{e.type}</b><div className="muted">{[e.location, e.to_party && '→ ' + e.to_party].filter(Boolean).join(' ')}</div></td><td className="small">{fmtDate(isoish(e.date))}</td>
+                    <td className="small mono">{(e.lots ?? []).map(l => l.code + (l.quantity ? ` (${fmtN(l.quantity)})` : '')).join(', ')}{e.input_lots?.length ? <div className="muted">from {e.input_lots.map(l => l.code).join(', ')}</div> : null}</td>
+                    <td className="num">{e.quantity ? fmtN(e.quantity) : ''} <span className="muted small">{e.uom ?? ''}</span></td>
+                    <td className="small">{[e.container, e.seal && 'seal ' + e.seal, e.vessel && 'vessel ' + e.vessel].filter(Boolean).join(' · ')}</td>
+                    <td className="small">{e.page ? <button className="link" onClick={() => setPage(e.page!)}>p.{e.page}</button> : ''}</td></tr>
+                ))}</tbody></table></div>
+          ) : null}
+          {x.kdes?.length ? <dl className="kv" style={{ marginTop: 10 }}>{x.kdes.slice(0, 30).map((k, i) => <React.Fragment key={i}><dt>{k.name}</dt><dd>{k.value}</dd></React.Fragment>)}</dl> : null}
+          {x.report_claims?.length ? <div style={{ marginTop: 10 }}><div className="small muted" style={{ fontWeight: 700 }}>CLAIMS IN THIS REPORT</div><dl className="kv" style={{ marginTop: 4 }}>{x.report_claims.map((k, i) => <React.Fragment key={i}><dt>{k.field}</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{k.value}</dd></React.Fragment>)}</dl></div> : null}
+        </>}
+      </div>
+      <Viewer d={d} part={part} page={page} />
+    </div>
+  );
+}
+const isoish = (s?: string | null) => (s ? s.slice(0, 16).replace('T', ' ') : undefined);
+
+function Viewer({ d, part, page }: { d: Doc; part?: Part; page?: number }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [tab, setTab] = useState(0);
+  useEffect(() => {
+    let u: string | null = null; setUrl(null); setMissing(false); setTab(0);
+    if (d.partKind === 'pdf' || d.partKind === 'image') {
+      (async () => {
+        let blob = await getFile(d.id);
+        if (!blob) { const r = await fetch('/api/file/' + d.id); if (r.ok) blob = await r.blob(); }
+        if (!blob) { setMissing(true); return; }
+        u = URL.createObjectURL(new Blob([blob], { type: d.mime })); setUrl(u);
+      })();
+    }
+    return () => { if (u) URL.revokeObjectURL(u); };
+  }, [d.id]);
+  if (d.status === 'empty') return <div className="viewer"><div className="empty">This file is empty (0 bytes).</div></div>;
+  if (d.partKind === 'pdf') return <div className="viewer">{url ? <iframe key={page} src={url + (page ? `#page=${page}` : '')} title={d.name} /> : <div className="empty">{missing ? 'The original file is not stored in this browser. Upload it again to view it.' : 'Loading…'}</div>}</div>;
+  if (d.partKind === 'image') return <div className="viewer">{url ? <img src={url} alt={d.name} /> : <div className="empty">{missing ? 'Image not available.' : 'Loading…'}</div>}</div>;
+  if (d.partKind === 'sheet' && part?.sheets) {
+    const s = part.sheets[tab];
+    return (
+      <div className="viewer">
+        <div className="sheettabs">{part.sheets.map((x, i) => <button key={i} className={i === tab ? 'on' : ''} onClick={() => setTab(i)}>{x.name} <span className="muted">({x.totalRows})</span></button>)}</div>
+        <div className="sheetv"><table><tbody>{s?.rows.slice(0, 400).map((r, i) => r.some(v => v !== null && v !== '') ? <tr key={i}><td className="rn">{i + 1}</td>{r.slice(0, 30).map((v, j) => <td key={j} title={v === null ? '' : String(v)}>{v === null ? '' : String(v)}</td>)}</tr> : null)}</tbody></table>
+          {s && s.rows.length > 400 && <div className="small muted" style={{ padding: 10 }}>Showing 400 of {s.rows.length} rows. All rows are used in the trace.</div>}</div>
+      </div>
+    );
+  }
+  if (d.partKind === 'email' && part) return <div className="viewer"><pre><b>From:</b> {part.email?.from}{'\n'}<b>To:</b> {part.email?.to}{'\n'}<b>Date:</b> {part.email?.date ? new Date(part.email.date).toLocaleString('en-GB') : ''}{'\n'}<b>Subject:</b> {part.email?.subject}{'\n'}<b>Attachments:</b> {part.email?.attachments.join(', ')}{'\n\n'}{part.text}</pre></div>;
+  if ((d.partKind === 'docx' || d.partKind === 'text') && part?.text) return <div className="viewer"><pre>{part.text}</pre></div>;
+  return <div className="viewer"><div className="empty">No preview for this file.</div></div>;
+}
+
+/* ================================================================== */
+/* KDE data                                                            */
+/* ================================================================== */
+
+function DataTab({ m, t, c, openDoc }: { m: Model; t: Trace; c: CaseMeta; openDoc: (id: string) => void }) {
+  const rows = useMemo(() => kdeRows(m, t), [m, t]);
+  const cov = coverage(rows);
+  const sea = useMemo(() => seafoodKdes(m, t), [m, t]);
+  const [cte, setCte] = useState<string>('all');
+  const shown = rows.filter(r => cte === 'all' || r.cte === cte);
+  return (
+    <div className="stack">
+      <div className="spread">
+        <div className="sub" style={{ maxWidth: 760 }}>Key data elements per critical tracking event, in the FSMA 204 sortable-spreadsheet layout. Empty cells are KDEs the documents do not give. Overall coverage <b>{cov.pct}%</b>.</div>
+        <button className="btn ghost sm" onClick={() => download(`${alnum(c.name)}_KDEs_${alnum(c.lot)}.csv`, '﻿' + kdeCsv(rows), 'text/csv')}>Download spreadsheet (.csv)</button>
+      </div>
+      <div className="chips">
+        <button className={'tag click ' + (cte === 'all' ? 'dark' : '')} onClick={() => setCte('all')}>All ({rows.length})</button>
+        {[...cov.by].map(([k, v]) => <button key={k} className={'tag click ' + (cte === k ? 'dark' : v.have / v.need > .8 ? 'green' : v.have / v.need > .5 ? 'amber' : 'red')} onClick={() => setCte(k)}>{k}: {v.rows} · {Math.round(v.have / v.need * 100)}%</button>)}
+      </div>
+      <div className="card tablewrap">
+        <table className="t">
+          <thead><tr><th>Event</th>{KDE_COLUMNS.map(k => <th key={k}>{k}</th>)}<th>Other</th></tr></thead>
+          <tbody>{shown.slice(0, 500).map(r => (
+            <tr key={r.recId}>
+              <td className="small"><b>{r.cte}</b><div className="muted">{r.level === 'shipment' ? 'container level' : r.level}</div></td>
+              {KDE_COLUMNS.map(k => { const v = r.values[k] ?? ''; const need = REQUIRED[r.cte].includes(k); return <td key={k} className="small" style={!v && need ? { background: 'var(--amber-bg)' } : undefined}>{k === 'Reference document' ? <button className="link" onClick={() => openDoc(r.docId)}>{v || 'open'}</button> : k === 'Date' ? fmtDate(v) : v}</td>; })}
+              <td className="small">{Object.entries(r.extra).map(([k, v]) => `${k}: ${v}`).join(' · ')}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+        {shown.length > 500 && <div className="small muted" style={{ padding: 10 }}>Showing 500 of {shown.length}. The download has all rows.</div>}
+      </div>
+      {sea.length > 0 && <div className="card pad"><h3>Other KDEs in the trace documents (species, catch area, gear, vessel, certification…)</h3>
+        <dl className="kv">{sea.slice(0, 80).map((k, i) => <React.Fragment key={i}><dt>{k.name}</dt><dd>{k.value} <button className="link" onClick={() => openDoc(k.docId)} style={{ fontWeight: 500 }}>· {m.docs.get(k.docId)?.extraction?.title?.slice(0, 40)}</button></dd></React.Fragment>)}</dl></div>}
+    </div>
+  );
+}
+
+/* ================================================================== */
+/* Checks                                                              */
+/* ================================================================== */
+
+function FindingCard({ f, m, openDoc, onAsk, compact }: { f: Finding; m: Model; openDoc: (id: string) => void; onAsk?: (a: { to: string; question: string }) => void; compact?: boolean }) {
+  return (
+    <div className={'finding ' + f.sev}>
+      <div className="ft"><Sev s={f.sev} />{f.title}{f.source === 'ai' && <span className="ai">AI review</span>}{f.stage && <span className="tag">{STAGE_LABEL[f.stage as Stage]}</span>}</div>
+      {f.detail && <div className="fd">{compact && f.detail.length > 260 ? f.detail.slice(0, 260) + '…' : f.detail}</div>}
+      {f.impact && <div className="fi"><b>In a recall:</b> {f.impact}</div>}
+      {(f.docs.length > 0 || (f.ask && onAsk)) && <div className="spread">
+        <div className="chips">{f.docs.slice(0, compact ? 3 : 8).map(d => <span key={d} className="tag click" onClick={() => openDoc(d)}>{(m.docs.get(d)?.extraction?.title ?? m.docs.get(d)?.name ?? d).slice(0, 44)}</span>)}{f.docs.length > (compact ? 3 : 8) && <span className="tag">+{f.docs.length - (compact ? 3 : 8)}</span>}</div>
+        {f.ask && onAsk && <button className="btn ghost sm" onClick={() => onAsk(f.ask!)}>Request from {f.ask.to.slice(0, 30)}</button>}
+      </div>}
+    </div>
+  );
+}
+
+function ChecksTab({ findings, ai, c, m, openDoc, onAsk, onReview }: { findings: Finding[]; ai: Finding[]; c: CaseMeta; m: Model; openDoc: (id: string) => void; onAsk: (a: { to: string; question: string }) => void; onReview: () => void }) {
+  const [showOk, setShowOk] = useState(false);
+  const rank = { critical: 0, major: 1, minor: 2, info: 3, ok: 4 } as const;
+  const list = [...findings, ...ai].sort((a, b) => rank[a.sev] - rank[b.sev]).filter(f => showOk || f.sev !== 'ok');
+  const okN = findings.filter(f => f.sev === 'ok').length;
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <div className="spread">
+        <div className="sub">Rule checks run on the linked documents; <span className="ai">AI review</span> items come from Gemini cross-reading them.{c.aiReview?.at ? ` Reviewed ${new Date(c.aiReview.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.` : ''}</div>
+        <div className="row"><button className="link" onClick={() => setShowOk(!showOk)}>{showOk ? 'Hide' : 'Show'} {okN} passed</button><button className="btn ghost sm" onClick={onReview}>{c.aiReview?.at ? 'Run AI review again' : 'Run AI review'}</button></div>
+      </div>
+      {c.aiReview && !c.aiReview.at && !c.aiReview.error && <div className="note"><span className="spin" style={{ display: 'inline-block', verticalAlign: -3, marginRight: 8 }} />AI review running…</div>}
+      {c.aiReview?.error && <div className="note red">AI review failed: {c.aiReview.error}</div>}
+      {list.map(f => <FindingCard key={f.id} f={f} m={m} openDoc={openDoc} onAsk={onAsk} />)}
+      {!list.length && <div className="card pad sub">No findings.</div>}
+    </div>
+  );
+}
+
+function AskModal({ ask, lot, onClose, showToast }: { ask: { to: string; question: string }; lot: string; onClose: () => void; showToast: (s: string) => void }) {
+  const [to, setTo] = useState(ask.to); const [q, setQ] = useState(ask.question);
+  const text = `Hello,\n\nWe are completing a traceability check on lot ${lot}. Please could you confirm the following:\n\n${q}\n\nThank you.`;
+  return (
+    <Modal title="Request missing information" onClose={onClose} footer={<>
+      <button className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(text); showToast('Copied'); }}>Copy text</button>
+      <a className="btn sm" href={`mailto:?subject=${encodeURIComponent('Traceability check – lot ' + lot)}&body=${encodeURIComponent(text)}`} onClick={onClose}>Open in email</a>
+    </>}>
+      <div className="sub">A short, pre-filled request for just this gap. Edit before sending.</div>
+      <div className="field"><label>To</label><input value={to} onChange={e => setTo(e.target.value)} /></div>
+      <div className="field"><label>Question</label><textarea rows={5} value={q} onChange={e => setQ(e.target.value)} /></div>
+      <div className="field"><label>Message</label><textarea rows={8} value={text} readOnly /></div>
+    </Modal>
+  );
+}
+
+/* ================================================================== */
+/* Report                                                              */
+/* ================================================================== */
+
+function ReportTab({ c, m, t, findings, update, showToast }: { c: CaseMeta; m: Model; t: Trace; findings: Finding[]; update: (fn: (c: CaseMeta) => CaseMeta) => void; showToast: (s: string) => void }) {
+  const fields = buildReport(c, m, t, findings, c.aiReview);
+  const claims = c.docs.filter(d => d.extraction?.report_claims?.length);
+  const rc = c.aiReview?.report_check ?? [];
+  const set = (k: string, v: string) => update(x => ({ ...x, reportEdits: { ...(x.reportEdits ?? {}), [k]: v } }));
+  return (
+    <div className="stack">
+      <div className="spread">
+        <div className="sub">Filled in from the documents. Edit anything before exporting; your edits are kept.</div>
+        <div className="row">
+          {c.reportEdits && Object.keys(c.reportEdits).length > 0 && <button className="link" onClick={() => update(x => ({ ...x, reportEdits: {} }))}>Reset to document values</button>}
+          <button className="btn ghost sm" onClick={() => download(`${alnum(c.name)}_KDEs.csv`, '﻿' + kdeCsv(kdeRows(m, t)), 'text/csv')}>KDE spreadsheet (.csv)</button>
+          <button className="btn sm" onClick={async () => { const b = await exportDocx(`${c.name} · lot ${c.lot}`, fields, findings, c.aiReview); download(`Traceability summary report – ${c.lot.replace(/[^\w-]+/g, '_')}.docx`, b); showToast('Report downloaded'); }}>Download report (.docx)</button>
+        </div>
+      </div>
+      {claims.length > 0 && (
+        <div className="card pad">
+          <h3>Compared with the submitted report <span className="muted small" style={{ fontWeight: 600 }}>· {claims.map(d => d.extraction!.title).join(', ')}</span></h3>
+          {rc.length ? (
+            <div className="tablewrap"><table className="t"><thead><tr><th>Field</th><th>Report says</th><th>Documents show</th><th>Status</th></tr></thead>
+              <tbody>{rc.map((r, i) => (
+                <tr key={i}><td className="small"><b>{r.field}</b></td><td className="small" style={{ whiteSpace: 'pre-wrap' }}>{r.reported}</td><td className="small" style={{ whiteSpace: 'pre-wrap' }}>{r.evidence}{r.note ? <div className="muted">{r.note}</div> : null}</td>
+                  <td><span className={'tag ' + (r.status === 'matches' ? 'green' : r.status === 'differs' ? 'red' : 'amber')}>{r.status.replace(/_/g, ' ')}</span></td></tr>
+              ))}</tbody></table></div>
+          ) : <div className="sub">{c.aiReview && !c.aiReview.at ? 'Checking the report against the documents…' : 'Run the AI review (Checks tab) to compare each claim with the evidence.'}</div>}
+        </div>
+      )}
+      <div className="card pad report">
+        <h3>Traceability summary report</h3>
+        <div className="rgrid">
+          {fields.map(f => (
+            <React.Fragment key={f.key}>
+              <div className="lab">{f.label}</div>
+              <div className="field"><textarea rows={f.long ? Math.min(10, Math.max(2, f.value.split('\n').length + 1)) : 1} value={f.value} onChange={e => set(f.key, e.target.value)} /></div>
+            </React.Fragment>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

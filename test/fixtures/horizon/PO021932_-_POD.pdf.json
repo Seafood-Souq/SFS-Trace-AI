@@ -1,0 +1,65 @@
+{
+ "doc_type": "delivery_note_pod",
+ "title": "Delivery note SO019302 to Greencore Park Royal",
+ "issuer": "Bretts / Roadrunner",
+ "document_date": "2026-06-11",
+ "readable": "yes",
+ "summary": "224 cases on 4 pallets to Greencore, customer order B318560.",
+ "refs": [
+  {
+   "kind": "so",
+   "value": "SO019302"
+  },
+  {
+   "kind": "customer_order",
+   "value": "B318560"
+  }
+ ],
+ "units": [
+  {
+   "id": "01045242",
+   "container": "MSNU1545659",
+   "quantity": 56,
+   "uom": "cases"
+  },
+  {
+   "id": "01045243",
+   "container": "MSNU1545659",
+   "quantity": 56,
+   "uom": "cases"
+  },
+  {
+   "id": "01045244",
+   "container": "MSNU1545659",
+   "quantity": 56,
+   "uom": "cases"
+  },
+  {
+   "id": "01045245",
+   "container": "MSNU1545659",
+   "quantity": 56,
+   "uom": "cases"
+  }
+ ],
+ "events": [
+  {
+   "type": "deliver",
+   "date": "2026-06-11",
+   "to_party": "Greencore Food to Go, Park Royal",
+   "quantity": 224,
+   "uom": "cases",
+   "container": "MSNU1545659",
+   "refs": [
+    {
+     "kind": "so",
+     "value": "SO019302"
+    },
+    {
+     "kind": "customer_order",
+     "value": "B318560"
+    }
+   ],
+   "page": 1
+  }
+ ]
+}

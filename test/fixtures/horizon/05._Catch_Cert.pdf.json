@@ -1,0 +1,63 @@
+{
+ "doc_type": "catch_certificate",
+ "title": "Maldives catch certificate MVMOFA2026/01045",
+ "issuer": "Ministry of Fisheries, Maldives",
+ "document_date": "2026-02-20",
+ "readable": "partial",
+ "readability_note": "Annex B vessel list partly handwritten",
+ "summary": "Catch certificate covering several pole-and-line vessels landing Nov 2025.",
+ "refs": [
+  {
+   "kind": "catch_cert",
+   "value": "MVMOFA2026/01045"
+  },
+  {
+   "kind": "container",
+   "value": "MSNU1545659"
+  }
+ ],
+ "events": [
+  {
+   "type": "harvest",
+   "date": "2025-11-20",
+   "date_end": "2025-11-29",
+   "vessel": "MAAHEERA",
+   "location": "FAO 51",
+   "refs": [
+    {
+     "kind": "catch_cert",
+     "value": "MVMOFA2026/01045"
+    }
+   ],
+   "page": 3
+  },
+  {
+   "type": "harvest",
+   "date": "2025-11-20",
+   "date_end": "2025-11-29",
+   "vessel": "KAANI 3",
+   "location": "FAO 51",
+   "refs": [
+    {
+     "kind": "catch_cert",
+     "value": "MVMOFA2026/01045"
+    }
+   ],
+   "page": 3
+  },
+  {
+   "type": "harvest",
+   "date": "2025-11-20",
+   "date_end": "2025-11-29",
+   "vessel": "FALHU EXPRESS",
+   "location": "FAO 51",
+   "refs": [
+    {
+     "kind": "catch_cert",
+     "value": "MVMOFA2026/01045"
+    }
+   ],
+   "page": 3
+  }
+ ]
+}

@@ -1,0 +1,40 @@
+{
+ "doc_type": "delivery_note_pod",
+ "title": "POD SE186786, Co-op Coventry",
+ "issuer": "Roadrunner / Bretts",
+ "document_date": "2026-10-07",
+ "readable": "partial",
+ "readability_note": "Signature only, no printed quantities beyond the order",
+ "summary": "Signed delivery for order SE186786 / Co-op PO 4509894372.",
+ "refs": [
+  {
+   "kind": "so",
+   "value": "SE186786"
+  },
+  {
+   "kind": "customer_order",
+   "value": "4509894372"
+  }
+ ],
+ "events": [
+  {
+   "type": "deliver",
+   "date": "2026-10-07",
+   "location": "Co-op Coventry",
+   "to_party": "Co-operative Group - Coventry",
+   "quantity": 840,
+   "uom": "cases",
+   "refs": [
+    {
+     "kind": "so",
+     "value": "SE186786"
+    },
+    {
+     "kind": "customer_order",
+     "value": "4509894372"
+    }
+   ],
+   "page": 1
+  }
+ ]
+}

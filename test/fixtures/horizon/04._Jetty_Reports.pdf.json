@@ -1,0 +1,37 @@
+{
+ "doc_type": "landing_record",
+ "title": "Jetty reports Nov 2025",
+ "issuer": "Horizon Fisheries Private Limited",
+ "readable": "partial",
+ "readability_note": "Handwritten",
+ "summary": "Collector vessel landings with lot numbers and temperatures.",
+ "events": [
+  {
+   "type": "landing",
+   "date": "2025-11-26",
+   "date_end": "2025-11-29",
+   "location": "Maandhoo jetty",
+   "vessel": "KAANI 3",
+   "lots": [
+    {
+     "code": "359K25",
+     "quantity": 18.2,
+     "uom": "MT"
+    }
+   ],
+   "page": 12
+  },
+  {
+   "type": "landing",
+   "date": "2025-11-18",
+   "location": "Maandhoo jetty",
+   "vessel": "MAAHEERA",
+   "lots": [
+    {
+     "code": "350J25"
+    }
+   ],
+   "page": 3
+  }
+ ]
+}

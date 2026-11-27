@@ -1,0 +1,134 @@
+{
+ "doc_type": "packing_list",
+ "title": "Packing list P03/26, container MSNU1545659",
+ "issuer": "Horizon Fisheries Private Limited",
+ "document_date": "2026-02-22",
+ "readable": "yes",
+ "summary": "1,172 cases MSC pole & line skipjack 4x3100g in 4 lots to World Wise Foods, PO021932.",
+ "parties": [
+  {
+   "name": "Horizon Fisheries Private Limited",
+   "role": "factory",
+   "country": "Maldives"
+  },
+  {
+   "name": "World Wise Foods Ltd",
+   "role": "brand_owner"
+  }
+ ],
+ "refs": [
+  {
+   "kind": "packing_list",
+   "value": "P03/26"
+  },
+  {
+   "kind": "contract",
+   "value": "BPO12536"
+  },
+  {
+   "kind": "po",
+   "value": "PO021932"
+  },
+  {
+   "kind": "container",
+   "value": "MSNU 1545659"
+  },
+  {
+   "kind": "seal",
+   "value": "LG00076853"
+  },
+  {
+   "kind": "seal",
+   "value": "MCS 18334"
+  }
+ ],
+ "lots": [
+  {
+   "code": "MJC3CM 0601U",
+   "role": "finished",
+   "product": "Skipjack tuna chunks in brine 3100g",
+   "best_before": "12.2027",
+   "quantity": 83,
+   "uom": "cases"
+  },
+  {
+   "code": "MJC3CM 3101U",
+   "role": "finished",
+   "product": "Skipjack tuna chunks in brine 3100g",
+   "best_before": "12.2027",
+   "quantity": 445,
+   "uom": "cases"
+  },
+  {
+   "code": "MJC3CM 0102U",
+   "role": "finished",
+   "product": "Skipjack tuna chunks in brine 3100g",
+   "best_before": "01.2028",
+   "quantity": 389,
+   "uom": "cases"
+  },
+  {
+   "code": "MJC3CM 0202U",
+   "role": "finished",
+   "product": "Skipjack tuna chunks in brine 3100g",
+   "best_before": "01.2028",
+   "quantity": 255,
+   "uom": "cases"
+  }
+ ],
+ "events": [
+  {
+   "type": "ship",
+   "date": "2026-02-22",
+   "location": "Maandhoo Fisheries Complex",
+   "to_party": "World Wise Foods Ltd",
+   "lots": [
+    {
+     "code": "MJC3CM 0601U",
+     "quantity": 83,
+     "uom": "cases"
+    },
+    {
+     "code": "MJC3CM 3101U",
+     "quantity": 445,
+     "uom": "cases"
+    },
+    {
+     "code": "MJC3CM 0102U",
+     "quantity": 389,
+     "uom": "cases"
+    },
+    {
+     "code": "MJC3CM 0202U",
+     "quantity": 255,
+     "uom": "cases"
+    }
+   ],
+   "quantity": 1172,
+   "uom": "cases",
+   "container": "MSNU 1545659",
+   "seal": "LG00076853",
+   "refs": [
+    {
+     "kind": "po",
+     "value": "PO021932"
+    },
+    {
+     "kind": "packing_list",
+     "value": "P03/26"
+    }
+   ],
+   "page": 1
+  }
+ ],
+ "kdes": [
+  {
+   "name": "Species",
+   "value": "Skipjack tuna (Katsuwonus pelamis)"
+  },
+  {
+   "name": "MSC code",
+   "value": "MSC-C-51680"
+  }
+ ]
+}

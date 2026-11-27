@@ -1,0 +1,109 @@
+{
+ "doc_type": "packing_list",
+ "title": "Packing list 608986, container CLDU9616397",
+ "issuer": "Greenyard Prepared Belgium nv",
+ "document_date": "2026-09-24",
+ "readable": "yes",
+ "summary": "1890 trays of Co-op white sauce 460g on 9 pallets to Bretts, Guyhirn.",
+ "parties": [
+  {
+   "name": "Greenyard Prepared Belgium nv",
+   "role": "factory",
+   "country": "Belgium"
+  },
+  {
+   "name": "Bretts Transport Ltd",
+   "role": "warehouse",
+   "country": "UK"
+  }
+ ],
+ "refs": [
+  {
+   "kind": "packing_list",
+   "value": "608986"
+  },
+  {
+   "kind": "trip",
+   "value": "514441"
+  },
+  {
+   "kind": "advice",
+   "value": "SN41506A"
+  },
+  {
+   "kind": "po",
+   "value": "111229"
+  },
+  {
+   "kind": "container",
+   "value": "CLDU 961639 7"
+  },
+  {
+   "kind": "seal",
+   "value": "HG 348373"
+  }
+ ],
+ "lots": [
+  {
+   "code": "LQ166",
+   "role": "finished",
+   "product": "WHITE SAUCE 460G",
+   "product_code": "64L25D",
+   "quantity": 1680,
+   "uom": "TR06"
+  },
+  {
+   "code": "LQ167",
+   "role": "finished",
+   "product": "WHITE SAUCE 460G",
+   "product_code": "64L25D",
+   "quantity": 210,
+   "uom": "TR06"
+  }
+ ],
+ "events": [
+  {
+   "type": "ship",
+   "date": "2026-09-24",
+   "from_party": "Greenyard Prepared Belgium nv",
+   "to_party": "Bretts Transport Ltd, Guyhirn",
+   "location": "Bree, Belgium",
+   "product": "64L25D WHITE SAUCE 460G",
+   "lots": [
+    {
+     "code": "LQ166",
+     "quantity": 1680,
+     "uom": "tray"
+    },
+    {
+     "code": "LQ167",
+     "quantity": 210,
+     "uom": "tray"
+    }
+   ],
+   "quantity": 1890,
+   "uom": "tray",
+   "container": "CLDU 961639 7",
+   "seal": "HG 348373",
+   "refs": [
+    {
+     "kind": "packing_list",
+     "value": "608986"
+    },
+    {
+     "kind": "advice",
+     "value": "SN41506A"
+    },
+    {
+     "kind": "po",
+     "value": "111229"
+    },
+    {
+     "kind": "trip",
+     "value": "514441"
+    }
+   ],
+   "page": 1
+  }
+ ]
+}

@@ -1,0 +1,38 @@
+{
+ "doc_type": "trace_report",
+ "title": "WWFc020 trace summary report, LQ166",
+ "issuer": "Greenyard Prepared UK",
+ "document_date": "2026-10-20",
+ "readable": "yes",
+ "summary": "Signed-off summary: trace successful and all stock located.",
+ "report_claims": [
+  {
+   "field": "Batch code and BBE",
+   "value": "LQ166-19:36I0364L, BBE JUN 2028"
+  },
+  {
+   "field": "Production date",
+   "value": "(blank)"
+  },
+  {
+   "field": "Stock at Bretts",
+   "value": "5401 cases left at Bretts of this code"
+  },
+  {
+   "field": "Total shipped to store",
+   "value": "6989 cases"
+  },
+  {
+   "field": "Date of labelling",
+   "value": "11/07/2025 and 28/08/2025"
+  },
+  {
+   "field": "Quantity produced",
+   "value": "72025 jars"
+  },
+  {
+   "field": "Conclusion",
+   "value": "Trace successful and all stock located"
+  }
+ ]
+}

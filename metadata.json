@@ -1,0 +1,5 @@
+{
+  "name": "SFS Trace",
+  "description": "Digital traceability: drop any trace documents (scans, emails, spreadsheets, Word, zips). Gemini reads them and pulls out the key data elements; rules link lots, pallets, containers and orders, trace forward and backward, and flag where the trail breaks.",
+  "requestFramePermissions": []
+}

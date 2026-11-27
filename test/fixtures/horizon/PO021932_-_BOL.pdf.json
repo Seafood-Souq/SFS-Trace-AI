@@ -1,0 +1,46 @@
+{
+ "doc_type": "bill_of_lading",
+ "title": "Sea waybill MEDUMP023234",
+ "issuer": "MSC",
+ "document_date": "2026-03-07",
+ "readable": "yes",
+ "summary": "MSC waybill Male to UK, container MSNU1545659, 1,172 cases.",
+ "refs": [
+  {
+   "kind": "bol",
+   "value": "MEDUMP023234"
+  },
+  {
+   "kind": "container",
+   "value": "MSNU1545659"
+  },
+  {
+   "kind": "seal",
+   "value": "LG00076853"
+  },
+  {
+   "kind": "po",
+   "value": "PO021932"
+  }
+ ],
+ "events": [
+  {
+   "type": "ship",
+   "date": "2026-03-07",
+   "location": "Male",
+   "to_party": "World Wise Foods Ltd",
+   "quantity": 1172,
+   "uom": "cases",
+   "container": "MSNU1545659",
+   "seal": "LG00076853",
+   "vessel": "MSC MELISSA",
+   "refs": [
+    {
+     "kind": "bol",
+     "value": "MEDUMP023234"
+    }
+   ],
+   "page": 1
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "doc_type": "email",
+ "title": "Bree reply with traceability workbook",
+ "issuer": "Greenyard Prepared Belgium nv",
+ "document_date": "2026-10-20",
+ "readable": "yes",
+ "summary": "Philip Haex sends the forward traceability workbook for Q166 at 10:51; production was a Monday after a weekend chemical clean; neighbouring sauce was allergen-free fajita.",
+ "kdes": [
+  {
+   "name": "Line clean before production",
+   "value": "Chemical cleaning at weekend before Monday production"
+  }
+ ]
+}

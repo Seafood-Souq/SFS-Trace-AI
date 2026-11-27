@@ -1,0 +1,101 @@
+{
+ "doc_type": "warehouse_transactions",
+ "title": "Bretts transactions MSNU1545659",
+ "issuer": "Bretts Storage Partnership",
+ "readable": "yes",
+ "summary": "Receipts, sales and stock for WWF020009.",
+ "sheet_tables": [
+  {
+   "sheet": "Sheet1",
+   "header_row": 1,
+   "stage": "warehouse_receipt",
+   "party": "Bretts Storage Partnership",
+   "default_uom": "cases",
+   "type_values": [
+    {
+     "value": "REC",
+     "event": "receive"
+    },
+    {
+     "value": "SALE",
+     "event": "dispatch"
+    }
+   ],
+   "columns": [
+    {
+     "field": "record_type",
+     "header": "Transaction Type"
+    },
+    {
+     "field": "date",
+     "header": "Transaction Date"
+    },
+    {
+     "field": "product_code",
+     "header": "Stock Code"
+    },
+    {
+     "field": "customer",
+     "header": "Customer / Supplier"
+    },
+    {
+     "field": "container",
+     "header": "Cust Rotation No"
+    },
+    {
+     "field": "pallet_id",
+     "header": "Pallet Id"
+    },
+    {
+     "field": "quantity",
+     "header": "Transaction Qty"
+    },
+    {
+     "field": "order_ref",
+     "header": "Sellers Reference"
+    },
+    {
+     "field": "customer_pallet_id",
+     "header": "Customer Pallet Id"
+    },
+    {
+     "field": "best_before",
+     "header": "Sell By Date"
+    }
+   ]
+  },
+  {
+   "sheet": "Sheet1",
+   "header_row": 45,
+   "stage": "warehouse_stock",
+   "party": "Bretts Storage Partnership",
+   "default_uom": "cases",
+   "columns": [
+    {
+     "field": "container",
+     "header": "Customer Rotation No"
+    },
+    {
+     "field": "date",
+     "header": "Receipt Date"
+    },
+    {
+     "field": "quantity",
+     "header": "On Hand Cases"
+    },
+    {
+     "field": "best_before",
+     "header": "Sell By Date"
+    },
+    {
+     "field": "pallet_id",
+     "header": "Pallet ID"
+    },
+    {
+     "field": "customer_pallet_id",
+     "header": "Customer Pallet ID"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,43 @@
+{
+ "doc_type": "invoice",
+ "title": "Invoice SPI189727 to Co-op",
+ "issuer": "Greenyard Prepared UK Ltd",
+ "document_date": "2026-10-07",
+ "readable": "yes",
+ "summary": "840 cases COO030001 invoiced to Co-op Coventry, our order SE186786.",
+ "refs": [
+  {
+   "kind": "invoice",
+   "value": "SPI189727"
+  },
+  {
+   "kind": "so",
+   "value": "SE186786"
+  },
+  {
+   "kind": "customer_order",
+   "value": "4509894372"
+  },
+  {
+   "kind": "gtin",
+   "value": "5000129364354"
+  }
+ ],
+ "events": [
+  {
+   "type": "deliver",
+   "date": "2026-10-07",
+   "to_party": "Co-operative Group - Coventry",
+   "product": "WHITE SAUCE, EVERYTHING 6/460G",
+   "quantity": 840,
+   "uom": "case",
+   "refs": [
+    {
+     "kind": "so",
+     "value": "SE186786"
+    }
+   ],
+   "page": 1
+  }
+ ]
+}

@@ -1,0 +1,96 @@
+{
+ "doc_type": "packing_list",
+ "title": "Packing list 607187, container FMBU0103908",
+ "issuer": "Greenyard Prepared Belgium nv",
+ "document_date": "2026-08-31",
+ "readable": "yes",
+ "summary": "2100 trays of Co-op white sauce 460g on 10 pallets to Bretts, Guyhirn.",
+ "parties": [
+  {
+   "name": "Greenyard Prepared Belgium nv",
+   "role": "factory",
+   "country": "Belgium"
+  },
+  {
+   "name": "Bretts Transport Ltd",
+   "role": "warehouse",
+   "country": "UK"
+  }
+ ],
+ "refs": [
+  {
+   "kind": "packing_list",
+   "value": "607187"
+  },
+  {
+   "kind": "trip",
+   "value": "513279"
+  },
+  {
+   "kind": "advice",
+   "value": "SN41373A"
+  },
+  {
+   "kind": "po",
+   "value": "109076"
+  },
+  {
+   "kind": "container",
+   "value": "FMBU 010390 8"
+  },
+  {
+   "kind": "seal",
+   "value": "HG 348220"
+  }
+ ],
+ "lots": [
+  {
+   "code": "LQ166",
+   "role": "finished",
+   "product": "WHITE SAUCE 460G",
+   "product_code": "64L25D",
+   "quantity": 2100,
+   "uom": "TR06"
+  }
+ ],
+ "events": [
+  {
+   "type": "ship",
+   "date": "2026-08-31",
+   "from_party": "Greenyard Prepared Belgium nv",
+   "to_party": "Bretts Transport Ltd, Guyhirn",
+   "location": "Bree, Belgium",
+   "product": "64L25D WHITE SAUCE 460G",
+   "lots": [
+    {
+     "code": "LQ166",
+     "quantity": 2100,
+     "uom": "tray"
+    }
+   ],
+   "quantity": 2100,
+   "uom": "tray",
+   "container": "FMBU 010390 8",
+   "seal": "HG 348220",
+   "refs": [
+    {
+     "kind": "packing_list",
+     "value": "607187"
+    },
+    {
+     "kind": "advice",
+     "value": "SN41373A"
+    },
+    {
+     "kind": "po",
+     "value": "109076"
+    },
+    {
+     "kind": "trip",
+     "value": "513279"
+    }
+   ],
+   "page": 1
+  }
+ ]
+}

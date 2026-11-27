@@ -1,0 +1,67 @@
+{
+ "doc_type": "goods_receipt",
+ "title": "Bretts GRN 77139, SN41373A/B",
+ "issuer": "Bretts Storage Partnership",
+ "document_date": "2026-09-03",
+ "readable": "yes",
+ "summary": "2100 cases of white sauce received on 10 pallets, sell-by 2028-06-30. No lot code recorded.",
+ "parties": [
+  {
+   "name": "Bretts Storage Partnership",
+   "role": "warehouse",
+   "country": "UK"
+  },
+  {
+   "name": "Greenyard Prepared UK Ltd",
+   "role": "supplier"
+  }
+ ],
+ "refs": [
+  {
+   "kind": "grn",
+   "value": "77139"
+  },
+  {
+   "kind": "advice",
+   "value": "SN41373A/B"
+  },
+  {
+   "kind": "container",
+   "value": "FMBU0103908"
+  },
+  {
+   "kind": "seal",
+   "value": "HG348220"
+  }
+ ],
+ "events": [
+  {
+   "type": "receive",
+   "date": "2026-09-03",
+   "location": "Bretts Storage Partnership",
+   "from_party": "Greenyard Prepared UK Ltd",
+   "product": "WHITE SAUCE EVERYTHING 6X460G",
+   "quantity": 2100,
+   "uom": "cases",
+   "container": "FMBU0103908",
+   "seal": "HG348220",
+   "refs": [
+    {
+     "kind": "grn",
+     "value": "77139"
+    },
+    {
+     "kind": "advice",
+     "value": "SN41373A/B"
+    }
+   ],
+   "page": 1
+  }
+ ],
+ "kdes": [
+  {
+   "name": "Sell by",
+   "value": "2028-06-30"
+  }
+ ]
+}

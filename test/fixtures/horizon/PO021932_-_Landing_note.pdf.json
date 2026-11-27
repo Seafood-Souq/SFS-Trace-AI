@@ -1,0 +1,54 @@
+{
+ "doc_type": "goods_receipt",
+ "title": "Bretts GRN 73899, MSNU1545659",
+ "issuer": "Bretts Storage Partnership",
+ "document_date": "2026-04-22",
+ "readable": "yes",
+ "summary": "1,172 cases received on 21 pallets under the container number, sell by 31-DEC-27.",
+ "refs": [
+  {
+   "kind": "grn",
+   "value": "73899"
+  },
+  {
+   "kind": "container",
+   "value": "MSNU1545659"
+  },
+  {
+   "kind": "seal",
+   "value": "LG00076853"
+  },
+  {
+   "kind": "po",
+   "value": "PO021932"
+  },
+  {
+   "kind": "bol",
+   "value": "POF161125/456419"
+  }
+ ],
+ "events": [
+  {
+   "type": "receive",
+   "date": "2026-04-22",
+   "location": "Bretts Storage Partnership",
+   "quantity": 1172,
+   "uom": "cases",
+   "container": "MSNU1545659",
+   "seal": "LG00076853",
+   "refs": [
+    {
+     "kind": "grn",
+     "value": "73899"
+    }
+   ],
+   "page": 1
+  }
+ ],
+ "kdes": [
+  {
+   "name": "Sell by",
+   "value": "2027-12-31"
+  }
+ ]
+}

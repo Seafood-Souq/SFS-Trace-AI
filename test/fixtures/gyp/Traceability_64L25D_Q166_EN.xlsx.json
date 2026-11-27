@@ -1,0 +1,426 @@
+{
+ "doc_type": "trace_workbook",
+ "title": "Bree forward traceability workbook, lot Q166",
+ "issuer": "Greenyard Prepared Belgium nv",
+ "document_date": "2026-10-20",
+ "languages": [
+  "English",
+  "Dutch"
+ ],
+ "readable": "yes",
+ "summary": "Factory forward trace for lot Q166: production 72,025 jars, 2 pack runs, 59 pallets / 12,390 trays shipped on 5 trips to Bretts, with mixed and rest pallets flagged.",
+ "parties": [
+  {
+   "name": "Greenyard Prepared Belgium nv",
+   "role": "factory",
+   "country": "Belgium"
+  },
+  {
+   "name": "Bretts Transport Ltd",
+   "role": "warehouse",
+   "country": "UK"
+  },
+  {
+   "name": "Co-op",
+   "role": "customer"
+  }
+ ],
+ "refs": [
+  {
+   "kind": "gtin",
+   "value": "5000129364354"
+  }
+ ],
+ "lots": [
+  {
+   "code": "Q166",
+   "role": "finished",
+   "product": "WHITE SAUCE 500ML",
+   "product_code": "64L25D",
+   "gtin": "5000129364354",
+   "production_date": "2026-06-15",
+   "best_before": "2028-06-30",
+   "quantity": 72025,
+   "uom": "pieces"
+  },
+  {
+   "code": "R317",
+   "role": "finished",
+   "production_date": "2025-11-13",
+   "best_before": "2027-11-30"
+  },
+  {
+   "code": "Q167",
+   "role": "finished",
+   "production_date": "2026-06-16",
+   "best_before": "2028-06-30"
+  }
+ ],
+ "units": [
+  {
+   "id": "7616521",
+   "sscc": "354101530076165218",
+   "lots": [
+    {
+     "code": "R317",
+     "quantity": 119,
+     "uom": "tray"
+    },
+    {
+     "code": "Q166",
+     "quantity": 91,
+     "uom": "tray"
+    }
+   ],
+   "label_lot": "R317",
+   "quantity": 210,
+   "uom": "tray",
+   "best_before": "2027-11-30",
+   "refs": [
+    {
+     "kind": "trip",
+     "value": "511671"
+    },
+    {
+     "kind": "advice",
+     "value": "SN41236A"
+    }
+   ],
+   "note": "Mixed pallet: rest pallet 7540520 (119 trays R317) + 91 trays Q166; labelled R317 / BBD 30/11/2027"
+  },
+  {
+   "id": "7727069",
+   "lots": [
+    {
+     "code": "Q167",
+     "quantity": 210,
+     "uom": "tray"
+    }
+   ],
+   "label_lot": "Q167",
+   "quantity": 210,
+   "uom": "tray",
+   "refs": [
+    {
+     "kind": "trip",
+     "value": "514441"
+    },
+    {
+     "kind": "advice",
+     "value": "SN41506A"
+    }
+   ],
+   "note": "Rest pallet 7637209 (lot change Q166 -> Q167) + 90 trays; included as involved (precaution)"
+  }
+ ],
+ "events": [
+  {
+   "type": "transform",
+   "date": "2026-06-15",
+   "location": "Greenyard Prepared Bree",
+   "product": "WHITE SAUCE 500ML (64L25D)",
+   "lots": [
+    {
+     "code": "Q166",
+     "quantity": 72025,
+     "uom": "pieces"
+    }
+   ],
+   "quantity": 72025,
+   "uom": "pieces",
+   "page": 1,
+   "evidence": "Traceability summary: Produced (unlabelled) 72025"
+  },
+  {
+   "type": "pack",
+   "date": "2026-07-15",
+   "location": "Greenyard Prepared Bree",
+   "lots": [
+    {
+     "code": "Q166",
+     "quantity": 3203,
+     "uom": "tray"
+    }
+   ],
+   "quantity": 3203,
+   "uom": "tray",
+   "refs": [
+    {
+     "kind": "other",
+     "value": "387930"
+    }
+   ]
+  },
+  {
+   "type": "pack",
+   "date": "2026-07-30",
+   "location": "Greenyard Prepared Bree",
+   "lots": [
+    {
+     "code": "Q166",
+     "quantity": 8978,
+     "uom": "tray"
+    }
+   ],
+   "quantity": 8978,
+   "uom": "tray",
+   "refs": [
+    {
+     "kind": "other",
+     "value": "388775"
+    }
+   ]
+  },
+  {
+   "type": "ship",
+   "date": "2026-07-23",
+   "location": "Greenyard Prepared Bree",
+   "from_party": "Greenyard Prepared Belgium nv",
+   "to_party": "Bretts Transport, Guyhirn",
+   "lots": [
+    {
+     "code": "Q166",
+     "quantity": 2940,
+     "uom": "tray"
+    }
+   ],
+   "quantity": 2940,
+   "uom": "tray",
+   "refs": [
+    {
+     "kind": "trip",
+     "value": "511671"
+    },
+    {
+     "kind": "po",
+     "value": "106611"
+    },
+    {
+     "kind": "packing_list",
+     "value": "604629"
+    },
+    {
+     "kind": "advice",
+     "value": "SN41236A"
+    }
+   ]
+  },
+  {
+   "type": "ship",
+   "date": "2026-07-30",
+   "location": "Greenyard Prepared Bree",
+   "from_party": "Greenyard Prepared Belgium nv",
+   "to_party": "Bretts Transport, Guyhirn",
+   "lots": [
+    {
+     "code": "Q166",
+     "quantity": 1260,
+     "uom": "tray"
+    }
+   ],
+   "quantity": 1260,
+   "uom": "tray",
+   "refs": [
+    {
+     "kind": "trip",
+     "value": "512032"
+    },
+    {
+     "kind": "po",
+     "value": "107117"
+    },
+    {
+     "kind": "packing_list",
+     "value": "605134"
+    },
+    {
+     "kind": "advice",
+     "value": "SN41262A"
+    }
+   ]
+  },
+  {
+   "type": "ship",
+   "date": "2026-08-31",
+   "location": "Greenyard Prepared Bree",
+   "from_party": "Greenyard Prepared Belgium nv",
+   "to_party": "Bretts Transport, Guyhirn",
+   "lots": [
+    {
+     "code": "Q166",
+     "quantity": 2100,
+     "uom": "tray"
+    }
+   ],
+   "quantity": 2100,
+   "uom": "tray",
+   "refs": [
+    {
+     "kind": "trip",
+     "value": "513279"
+    },
+    {
+     "kind": "po",
+     "value": "109076"
+    },
+    {
+     "kind": "packing_list",
+     "value": "607187"
+    },
+    {
+     "kind": "advice",
+     "value": "SN41373A"
+    }
+   ]
+  },
+  {
+   "type": "ship",
+   "date": "2026-09-24",
+   "location": "Greenyard Prepared Bree",
+   "from_party": "Greenyard Prepared Belgium nv",
+   "to_party": "Bretts Transport, Guyhirn",
+   "lots": [
+    {
+     "code": "Q166",
+     "quantity": 1890,
+     "uom": "tray"
+    }
+   ],
+   "quantity": 1890,
+   "uom": "tray",
+   "refs": [
+    {
+     "kind": "trip",
+     "value": "514441"
+    },
+    {
+     "kind": "po",
+     "value": "111229"
+    },
+    {
+     "kind": "packing_list",
+     "value": "608986"
+    },
+    {
+     "kind": "advice",
+     "value": "SN41506A"
+    }
+   ]
+  },
+  {
+   "type": "ship",
+   "date": "2026-10-02",
+   "location": "Greenyard Prepared Bree",
+   "from_party": "Greenyard Prepared Belgium nv",
+   "to_party": "Bretts Transport, Guyhirn",
+   "lots": [
+    {
+     "code": "Q166",
+     "quantity": 4200,
+     "uom": "tray"
+    }
+   ],
+   "quantity": 4200,
+   "uom": "tray",
+   "refs": [
+    {
+     "kind": "trip",
+     "value": "515186"
+    },
+    {
+     "kind": "po",
+     "value": "111744"
+    },
+    {
+     "kind": "packing_list",
+     "value": "609649"
+    },
+    {
+     "kind": "advice",
+     "value": "SN41540A"
+    }
+   ]
+  }
+ ],
+ "mass_balance": [
+  {
+   "lot": "Q166",
+   "uom": "pieces",
+   "produced": 72025,
+   "discarded": 472,
+   "in_stock": 0,
+   "other": [
+    {
+     "label": "Infeed to packaging",
+     "quantity": 71553
+    }
+   ],
+   "note": "Infeed to packaging (Q166) 71,553; shipped trays 12,390 incl. rest pallets."
+  }
+ ],
+ "lot_code_notes": "Bree lot = letter + day of year (Q166 = 15 June 2026); Co-op label code LQ166-19:36I0364L carries the same lot.",
+ "sheet_tables": [
+  {
+   "sheet": "Pallets shipped",
+   "header_row": 1,
+   "stage": "factory_dispatch",
+   "party": "Greenyard Prepared Belgium nv",
+   "default_lot": "Q166",
+   "default_uom": "tray",
+   "columns": [
+    {
+     "field": "date",
+     "header": "Date delivered"
+    },
+    {
+     "field": "customer",
+     "header": "Delivery address"
+    },
+    {
+     "field": "dispatch_note",
+     "header": "Dispatch note"
+    },
+    {
+     "field": "po",
+     "header": "Order no."
+    },
+    {
+     "field": "customer_ref",
+     "header": "Customer ref."
+    },
+    {
+     "field": "pallet_id",
+     "header": "Pallet ticket"
+    },
+    {
+     "field": "product_code",
+     "header": "Product code"
+    },
+    {
+     "field": "quantity",
+     "header": "Trays"
+    },
+    {
+     "field": "best_before",
+     "header": "Best before"
+    },
+    {
+     "field": "production_date",
+     "header": "Production date"
+    },
+    {
+     "field": "sscc",
+     "header": "SSCC"
+    },
+    {
+     "field": "trip",
+     "header": "Trip no."
+    },
+    {
+     "field": "note",
+     "header": "Traceability note"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "doc_type": "email",
+ "title": "Supply chain reply with UK documents",
+ "issuer": "Greenyard Prepared UK",
+ "document_date": "2026-10-20",
+ "readable": "yes",
+ "summary": "Faye sends 5 packing lists, 5 GRNs, the Bretts export, invoice, order and POD for SE186786. States 2730 of 3150 cases on SN41236A had the code, all of the others fully.",
+ "kdes": [
+  {
+   "name": "Stated quantity with code SN41236A",
+   "value": "2730 of 3150 cases"
+  }
+ ]
+}

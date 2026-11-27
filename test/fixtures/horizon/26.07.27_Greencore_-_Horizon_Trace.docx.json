@@ -1,0 +1,27 @@
+{
+ "doc_type": "trace_report",
+ "title": "WWF trace summary, Greencore / Horizon",
+ "issuer": "World Wise Foods Ltd",
+ "readable": "yes",
+ "summary": "Signed-off report: trace successful.",
+ "report_claims": [
+  {
+   "field": "Catch vessel",
+   "value": "Melissa / Antigua and Barbuda"
+  },
+  {
+   "field": "Request received",
+   "value": "27/07/2026"
+  },
+  {
+   "field": "Conclusion",
+   "value": "Trace successful"
+  }
+ ],
+ "kdes": [
+  {
+   "name": "Catch vessel",
+   "value": "Melissa"
+  }
+ ]
+}

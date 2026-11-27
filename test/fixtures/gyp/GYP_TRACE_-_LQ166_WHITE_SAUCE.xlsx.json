@@ -1,0 +1,331 @@
+{
+ "doc_type": "warehouse_transactions",
+ "title": "Bretts transaction history, 5 containers",
+ "issuer": "Bretts Storage Partnership",
+ "readable": "yes",
+ "summary": "Bretts receipts and sales per container for COO030001 white sauce; one tab per container, no lot column.",
+ "parties": [
+  {
+   "name": "Bretts Storage Partnership",
+   "role": "warehouse",
+   "country": "UK"
+  }
+ ],
+ "sheet_tables": [
+  {
+   "sheet": "SN41236A",
+   "header_row": 1,
+   "stage": "warehouse_receipt",
+   "party": "Bretts Storage Partnership",
+   "default_uom": "cases",
+   "type_values": [
+    {
+     "value": "REC",
+     "event": "receive"
+    },
+    {
+     "value": "SALE",
+     "event": "dispatch"
+    }
+   ],
+   "columns": [
+    {
+     "field": "record_type",
+     "header": "Transaction Type"
+    },
+    {
+     "field": "date",
+     "header": "Transaction Date"
+    },
+    {
+     "field": "product_code",
+     "header": "Stock Code"
+    },
+    {
+     "field": "product",
+     "header": "Description"
+    },
+    {
+     "field": "customer",
+     "header": "Customer / Supplier"
+    },
+    {
+     "field": "container",
+     "header": "Cust Rotation No"
+    },
+    {
+     "field": "pallet_id",
+     "header": "Pallet Id"
+    },
+    {
+     "field": "quantity",
+     "header": "Transaction Qty"
+    },
+    {
+     "field": "order_ref",
+     "header": "Sellers Reference"
+    },
+    {
+     "field": "customer_pallet_id",
+     "header": "Customer Pallet Id"
+    },
+    {
+     "field": "best_before",
+     "header": "Sell By Date"
+    }
+   ]
+  },
+  {
+   "sheet": "SN41262A ",
+   "header_row": 1,
+   "stage": "warehouse_receipt",
+   "party": "Bretts Storage Partnership",
+   "default_uom": "cases",
+   "type_values": [
+    {
+     "value": "REC",
+     "event": "receive"
+    },
+    {
+     "value": "SALE",
+     "event": "dispatch"
+    }
+   ],
+   "columns": [
+    {
+     "field": "record_type",
+     "header": "Transaction Type"
+    },
+    {
+     "field": "date",
+     "header": "Transaction Date"
+    },
+    {
+     "field": "product_code",
+     "header": "Stock Code"
+    },
+    {
+     "field": "product",
+     "header": "Description"
+    },
+    {
+     "field": "customer",
+     "header": "Customer / Supplier"
+    },
+    {
+     "field": "container",
+     "header": "Cust Rotation No"
+    },
+    {
+     "field": "pallet_id",
+     "header": "Pallet Id"
+    },
+    {
+     "field": "quantity",
+     "header": "Transaction Qty"
+    },
+    {
+     "field": "order_ref",
+     "header": "Sellers Reference"
+    },
+    {
+     "field": "customer_pallet_id",
+     "header": "Customer Pallet Id"
+    },
+    {
+     "field": "best_before",
+     "header": "Sell By Date"
+    }
+   ]
+  },
+  {
+   "sheet": "SN41373A",
+   "header_row": 1,
+   "stage": "warehouse_receipt",
+   "party": "Bretts Storage Partnership",
+   "default_uom": "cases",
+   "type_values": [
+    {
+     "value": "REC",
+     "event": "receive"
+    },
+    {
+     "value": "SALE",
+     "event": "dispatch"
+    }
+   ],
+   "columns": [
+    {
+     "field": "record_type",
+     "header": "Transaction Type"
+    },
+    {
+     "field": "date",
+     "header": "Transaction Date"
+    },
+    {
+     "field": "product_code",
+     "header": "Stock Code"
+    },
+    {
+     "field": "product",
+     "header": "Description"
+    },
+    {
+     "field": "customer",
+     "header": "Customer / Supplier"
+    },
+    {
+     "field": "container",
+     "header": "Cust Rotation No"
+    },
+    {
+     "field": "pallet_id",
+     "header": "Pallet Id"
+    },
+    {
+     "field": "quantity",
+     "header": "Transaction Qty"
+    },
+    {
+     "field": "order_ref",
+     "header": "Sellers Reference"
+    },
+    {
+     "field": "customer_pallet_id",
+     "header": "Customer Pallet Id"
+    },
+    {
+     "field": "best_before",
+     "header": "Sell By Date"
+    }
+   ]
+  },
+  {
+   "sheet": "SN41506A",
+   "header_row": 1,
+   "stage": "warehouse_receipt",
+   "party": "Bretts Storage Partnership",
+   "default_uom": "cases",
+   "type_values": [
+    {
+     "value": "REC",
+     "event": "receive"
+    },
+    {
+     "value": "SALE",
+     "event": "dispatch"
+    }
+   ],
+   "columns": [
+    {
+     "field": "record_type",
+     "header": "Transaction Type"
+    },
+    {
+     "field": "date",
+     "header": "Transaction Date"
+    },
+    {
+     "field": "product_code",
+     "header": "Stock Code"
+    },
+    {
+     "field": "product",
+     "header": "Description"
+    },
+    {
+     "field": "customer",
+     "header": "Customer / Supplier"
+    },
+    {
+     "field": "container",
+     "header": "Cust Rotation No"
+    },
+    {
+     "field": "pallet_id",
+     "header": "Pallet Id"
+    },
+    {
+     "field": "quantity",
+     "header": "Transaction Qty"
+    },
+    {
+     "field": "order_ref",
+     "header": "Sellers Reference"
+    },
+    {
+     "field": "customer_pallet_id",
+     "header": "Customer Pallet Id"
+    },
+    {
+     "field": "best_before",
+     "header": "Sell By Date"
+    }
+   ]
+  },
+  {
+   "sheet": "SN41540A",
+   "header_row": 1,
+   "stage": "warehouse_receipt",
+   "party": "Bretts Storage Partnership",
+   "default_uom": "cases",
+   "type_values": [
+    {
+     "value": "REC",
+     "event": "receive"
+    },
+    {
+     "value": "SALE",
+     "event": "dispatch"
+    }
+   ],
+   "columns": [
+    {
+     "field": "record_type",
+     "header": "Transaction Type"
+    },
+    {
+     "field": "date",
+     "header": "Transaction Date"
+    },
+    {
+     "field": "product_code",
+     "header": "Stock Code"
+    },
+    {
+     "field": "product",
+     "header": "Description"
+    },
+    {
+     "field": "customer",
+     "header": "Customer / Supplier"
+    },
+    {
+     "field": "container",
+     "header": "Cust Rotation No"
+    },
+    {
+     "field": "pallet_id",
+     "header": "Pallet Id"
+    },
+    {
+     "field": "quantity",
+     "header": "Transaction Qty"
+    },
+    {
+     "field": "order_ref",
+     "header": "Sellers Reference"
+    },
+    {
+     "field": "customer_pallet_id",
+     "header": "Customer Pallet Id"
+    },
+    {
+     "field": "best_before",
+     "header": "Sell By Date"
+    }
+   ]
+  }
+ ]
+}

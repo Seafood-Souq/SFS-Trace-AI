@@ -1,0 +1,37 @@
+{
+ "narrative": "Mock review: the factory side reconciles to zero, but the lot is lost when stock enters Bretts, which books it by container. One mixed pallet carries 91 trays of Q166 under an R317 label, and the signed-off report has wrong labelling dates and a shipped total that does not match the warehouse export.",
+ "findings": [
+  {
+   "sev": "major",
+   "title": "Report labelling dates are a year early",
+   "detail": "WWFc020 gives 11/07/2025 and 28/08/2025; the factory pack runs are 15/07/2026 and 30/07/2026.",
+   "docs": [],
+   "ask_to": "WWF Technical",
+   "ask_question": "Correct the labelling dates in the report to 15/07/2026 and 30/07/2026."
+  }
+ ],
+ "report_check": [
+  {
+   "field": "Total shipped to store",
+   "reported": "6989 cases",
+   "evidence": "Bretts export: 7,409 cases out across 10 orders",
+   "status": "differs"
+  },
+  {
+   "field": "Production date",
+   "reported": "(blank)",
+   "evidence": "15/06/2026 (Bree workbook)",
+   "status": "missing_in_report"
+  },
+  {
+   "field": "Quantity produced",
+   "reported": "72025 jars",
+   "evidence": "72,025 (Bree workbook)",
+   "status": "matches"
+  }
+ ],
+ "lot_aliases": [
+  "Q166",
+  "LQ166"
+ ]
+}
