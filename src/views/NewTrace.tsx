@@ -14,6 +14,7 @@ export function NewTrace({ onCreate, aiReady, settings, setSettings }: {
   const [busy, setBusy] = useState(''); const [err, setErr] = useState('');
   const add = (f: PickedFile[]) => setFiles(cur => [...cur, ...f.filter(x => !cur.some(y => y.file.name === x.file.name && y.file.size === x.file.size && y.path === x.path))]);
   const total = files.reduce((a, f) => a + f.file.size, 0);
+  const folders = [...files.reduce((m, f) => (f.path ? m.set(f.path, (m.get(f.path) ?? 0) + 1) : m), new Map<string, number>())].sort((a, b) => a[0].localeCompare(b[0]));
   const go = async () => {
     setErr(''); setBusy('Starting…');
     try { await onCreate({ name, lot, aliases: aliases.split(',').map(s => s.trim()).filter(Boolean), bbe, direction, requestedAt: requestedAt ? new Date(requestedAt).toISOString() : '', files }, setBusy); }
@@ -27,7 +28,8 @@ export function NewTrace({ onCreate, aiReady, settings, setSettings }: {
       <DropZone onFiles={add} />
       {files.length > 0 && (
         <>
-          <div className="spread" style={{ marginTop: 14 }}><b>{files.length} file{files.length > 1 ? 's' : ''} · {size(total)}</b><button className="link" onClick={() => setFiles([])}>Clear</button></div>
+          <div className="spread" style={{ marginTop: 14 }}><b>{files.length} file{files.length > 1 ? 's' : ''} · {size(total)}{folders.length > 0 ? ` · ${folders.length} folder${folders.length > 1 ? 's' : ''}` : ''}</b><button className="link" onClick={() => setFiles([])}>Clear</button></div>
+          {folders.length > 1 && <div className="chips" style={{ marginTop: 8 }}>{folders.map(([f, n]) => <span key={f} className="tag">{f} ({n}) <button className="link" style={{ fontSize: 11 }} onClick={() => setFiles(files.filter(x => x.path !== f && !x.path.startsWith(f + '/')))} title="Leave this folder out">✕</button></span>)}</div>}
           <div className="filelist">
             {files.map((f, i) => (
               <div className="fileitem" key={i}><Ext name={f.file.name} /><div className="grow">{f.path && <span className="muted">{f.path}/</span>}{f.file.name}</div>

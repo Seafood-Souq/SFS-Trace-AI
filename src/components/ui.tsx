@@ -17,21 +17,34 @@ export async function filesFromDrop(dt: DataTransfer): Promise<PickedFile[]> {
     }
   };
   for (const e of items) await walk(e, '');
-  return out.filter(f => !/^(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(f.file.name));
+  return out.filter(f => !HIDDEN.test(f.file.name));
 }
+
+const HIDDEN = /^(\.|~\$|Thumbs\.db$|desktop\.ini$)/i;
+const fromInput = (list: FileList | null): PickedFile[] =>
+  [...(list ?? [])].filter(f => !HIDDEN.test(f.name)).map(f => {
+    const rel = (f as any).webkitRelativePath as string | undefined;
+    return { file: f, path: rel && rel.includes('/') ? rel.split('/').slice(0, -1).join('/') : '' };
+  });
 
 export function DropZone({ onFiles, compact }: { onFiles: (f: PickedFile[]) => void; compact?: boolean }) {
   const [over, setOver] = useState(false);
-  const input = React.useRef<HTMLInputElement>(null);
+  const files = React.useRef<HTMLInputElement>(null);
+  const folder = React.useRef<HTMLInputElement>(null);
   return (
     <div className={'drop' + (over ? ' over' : '')} style={compact ? { padding: '18px 16px' } : undefined}
       onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
       onDrop={async e => { e.preventDefault(); setOver(false); onFiles(await filesFromDrop(e.dataTransfer)); }}
-      onClick={() => input.current?.click()}>
+      onClick={() => files.current?.click()}>
       {!compact && <div className="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0E7FB8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12" /><path d="M7 8l5-5 5 5" /><path d="M4 17v3a2 2 0 002 2h12a2 2 0 002-2v-3" /></svg></div>}
-      <div className="big" style={compact ? { marginTop: 0, fontSize: 14 } : undefined}>{compact ? 'Add more documents' : 'Drop documents or folders here, or click to browse'}</div>
-      <div className="sub" style={{ marginTop: 6 }}>PDF (scanned or text), photos, Excel/CSV, Word, Outlook .msg / .eml with attachments, and .zip. Any language.</div>
-      <input ref={input} type="file" multiple hidden onChange={e => { onFiles([...(e.target.files ?? [])].map(f => ({ file: f, path: '' }))); e.target.value = ''; }} />
+      <div className="big" style={compact ? { marginTop: 0, fontSize: 14 } : undefined}>{compact ? 'Add more documents' : 'Drop files or whole folders here'}</div>
+      <div className="sub" style={{ marginTop: 6 }}>PDF (scanned or text), photos, Excel/CSV, Word, Outlook .msg / .eml with attachments, and .zip. Sub-folders are included. Any language.</div>
+      <div className="row" style={{ justifyContent: 'center', marginTop: compact ? 10 : 14 }}>
+        <button type="button" className={'btn' + (compact ? ' sm ghost' : '')} onClick={e => { e.stopPropagation(); files.current?.click(); }}>Choose files</button>
+        <button type="button" className={'btn ghost' + (compact ? ' sm' : '')} onClick={e => { e.stopPropagation(); folder.current?.click(); }}>Choose folder</button>
+      </div>
+      <input ref={files} type="file" multiple hidden onClick={e => e.stopPropagation()} onChange={e => { onFiles(fromInput(e.target.files)); e.target.value = ''; }} />
+      <input ref={folder} type="file" multiple hidden onClick={e => e.stopPropagation()} {...({ webkitdirectory: '', directory: '' } as any)} onChange={e => { onFiles(fromInput(e.target.files)); e.target.value = ''; }} />
     </div>
   );
 }
