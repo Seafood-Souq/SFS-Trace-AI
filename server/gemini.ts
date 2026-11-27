@@ -7,11 +7,26 @@ import { sheetPreview } from '../src/lib/sheets';
 import { EXTRACTION_SCHEMA, REVIEW_SCHEMA, extractionPrompt, reviewPrompt } from './prompts';
 
 const key = process.env.GEMINI_API_KEY ?? process.env.API_KEY ?? '';
-const ai = key ? new GoogleGenAI({ apiKey: key }) : null;
+const ai = key
+  ? new GoogleGenAI({
+      apiKey: key,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    })
+  : null;
 const MOCK_DIR = process.env.SFS_MOCK_DIR ?? '';
 
 // Tried in order until one exists for this key. Set GEMINI_MODEL to force one.
-const CANDIDATES = [process.env.GEMINI_MODEL, 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash'].filter(Boolean) as string[];
+const CANDIDATES = [
+  process.env.GEMINI_MODEL,
+  'gemini-4-hydrogen',
+  'gemini-3.1-flash-lite',
+  'gemini-3-flash-preview',
+  'gemini-2.5-flash',
+].filter(Boolean) as string[];
 let working: string | null = null;
 
 export const aiStatus = () => ({ ready: !!ai || !!MOCK_DIR, mock: !ai && !!MOCK_DIR, model: working ?? (MOCK_DIR && !ai ? 'mock' : CANDIDATES[0]) });
@@ -38,9 +53,15 @@ async function generate(contents: any[], schema: any, maxOut = 65536): Promise<{
   for (const model of list) {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
+        const config: Record<string, any> = {
+          responseMimeType: 'application/json',
+          responseJsonSchema: schema,
+          maxOutputTokens: maxOut,
+        };
+        if (!model.startsWith('gemini-4-')) config.temperature = 0.1;
         const r = await ai.models.generateContent({
           model, contents,
-          config: { responseMimeType: 'application/json', responseJsonSchema: schema, maxOutputTokens: maxOut, temperature: 0.1 },
+          config,
         });
         working = model;
         const text = r.text ?? '';

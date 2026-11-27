@@ -83,7 +83,10 @@ app.get('/api/job/:id', (req, res) => {
 async function start() {
   if (!PROD) {
     const { createServer } = await import('vite');
-    const vite = await createServer({ server: { middlewareMode: true, hmr: process.env.DISABLE_HMR ? false : undefined }, appType: 'spa' });
+    const vite = await createServer({
+      server: { middlewareMode: true, allowedHosts: true, hmr: process.env.DISABLE_HMR === 'true' ? false : undefined },
+      appType: 'spa',
+    });
     app.use(vite.middlewares);
   } else {
     const dist = path.join(__dirname, 'dist');
