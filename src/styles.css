@@ -180,3 +180,10 @@ table.t td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:no
 .hl{background:#FFF4C2}
 .searchbox{border:1px solid var(--line);border-radius:9px;padding:9px 12px;width:340px;background:#fff}
 @media (max-width:1000px){.grid2,.docs{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.form{grid-template-columns:1fr}.rgrid{grid-template-columns:1fr}}
+
+.pdfbar{display:flex;align-items:center;gap:10px;background:var(--ink);color:#fff;padding:8px 12px;font-size:12px;font-weight:600}
+.pdfbar button{color:#fff;background:#2A3A4C;border-radius:6px;padding:4px 10px;font-weight:700}
+.pdfbar button:disabled{opacity:.4}
+.pdfbar input{width:42px;text-align:center;border:0;border-radius:5px;padding:3px;margin:0 4px;font-weight:700}
+.pdfpage{max-height:720px;overflow:auto;padding:12px;text-align:center;background:#EEF1F4}
+.pdfpage canvas{background:#fff;box-shadow:0 4px 18px rgba(20,40,58,.12);border:1px solid #D8DEE4}

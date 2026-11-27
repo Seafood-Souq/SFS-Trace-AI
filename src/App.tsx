@@ -142,6 +142,7 @@ export default function App() {
 
   const remove = useCallback((cid: string) => {
     const c = casesRef.current.find(x => x.id === cid);
+    running.current.get(cid)?.abort();
     if (c) deleteFiles(c.parts.map(p => p.id));
     setCases(cs => cs.filter(x => x.id !== cid)); setView({ name: 'home' });
   }, []);

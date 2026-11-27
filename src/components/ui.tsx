@@ -60,3 +60,12 @@ export function useToast(): [React.ReactNode, (s: string) => void] {
   const show = (s: string) => { setMsg(s); setTimeout(() => setMsg(''), 2200); };
   return [msg ? <div className="toast">{msg}</div> : null, show];
 }
+
+/** Copy that also works inside sandboxed frames where the clipboard API is blocked. */
+export function copyText(text: string) {
+  const fallback = () => {
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch { /* ignore */ } ta.remove();
+  };
+  try { navigator.clipboard?.writeText(text).catch(fallback); if (!navigator.clipboard) fallback(); } catch { fallback(); }
+}

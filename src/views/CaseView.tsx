@@ -7,7 +7,8 @@ import { kdeRows, coverage, kdeCsv, seafoodKdes, KDE_COLUMNS, REQUIRED } from '.
 import { buildReport, exportDocx, download, reviewPayload } from '../lib/report';
 import { getFile } from '../lib/store';
 import { alnum, dateOnly, fmtDate, fmtN, fmtRange, variants } from '../lib/normalize';
-import { DropZone, Ext, Modal, Sev, size, useToast, type PickedFile } from '../components/ui';
+import { DropZone, Ext, Modal, Sev, size, useToast, copyText, type PickedFile } from '../components/ui';
+import { PdfView } from '../components/PdfView';
 
 const fmtK = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n));
 
@@ -22,6 +23,7 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
   const [tab, setTab] = useState<Tab>('overview');
   const [docSel, setDocSel] = useState<string | null>(null);
   const [ask, setAsk] = useState<{ to: string; question: string } | null>(null);
+  const [confirmDel, setConfirmDel] = useState(false);
   const [toast, showToast] = useToast();
 
   const m = useMemo(() => buildModel(c), [c.docs, c.parts]);
@@ -93,9 +95,17 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
         <span className="small muted">AI reads the documents; linking, quantities and checks are done by rules you can inspect. Check flagged items against the originals.</span>
         <div className="row">
           {t && <button className="link" onClick={() => download(`${alnum(c.name)}_trace.json`, JSON.stringify({ case: { ...c, parts: c.parts.map(p => ({ ...p, sheets: undefined })) }, trace: { ...t, hits: Object.fromEntries(t.hits) }, findings, payload: reviewPayload(c, m, t, findings) }, null, 2), 'application/json')}>Download raw data</button>}
-          <button className="link" style={{ color: 'var(--red-d)' }} onClick={() => { if (confirm('Delete this trace and its files from this browser?')) onDelete(); }}>Delete trace</button>
+          <button className="link" style={{ color: 'var(--red-d)' }} onClick={() => setConfirmDel(true)}>Delete trace</button>
         </div>
       </div>
+      {confirmDel && (
+        <Modal title="Delete this trace?" onClose={() => setConfirmDel(false)} footer={<>
+          <button className="btn ghost sm" onClick={() => setConfirmDel(false)}>Cancel</button>
+          <button className="btn sm" style={{ background: 'var(--red)' }} onClick={() => { setConfirmDel(false); onDelete(); }}>Delete trace</button>
+        </>}>
+          <div className="sub">“{c.name}” and its {c.docs.length} documents will be removed from this browser. This cannot be undone. Your original files are not affected.</div>
+        </Modal>
+      )}
       {ask && <AskModal ask={ask} lot={c.lot} onClose={() => setAsk(null)} showToast={showToast} />}
       {toast}
     </div>
@@ -392,22 +402,24 @@ const isoish = (s?: string | null) => (s ? s.slice(0, 16).replace('T', ' ') : un
 
 function Viewer({ d, part, page }: { d: Doc; part?: Part; page?: number }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [pdf, setPdf] = useState<Blob | null>(null);
   const [missing, setMissing] = useState(false);
   const [tab, setTab] = useState(0);
   useEffect(() => {
-    let u: string | null = null; setUrl(null); setMissing(false); setTab(0);
+    let u: string | null = null; setUrl(null); setPdf(null); setMissing(false); setTab(0);
     if (d.partKind === 'pdf' || d.partKind === 'image') {
       (async () => {
         let blob = await getFile(d.id);
         if (!blob) { const r = await fetch('/api/file/' + d.id); if (r.ok) blob = await r.blob(); }
         if (!blob) { setMissing(true); return; }
+        if (d.partKind === 'pdf') { setPdf(blob); return; }
         u = URL.createObjectURL(new Blob([blob], { type: d.mime })); setUrl(u);
       })();
     }
     return () => { if (u) URL.revokeObjectURL(u); };
   }, [d.id]);
   if (d.status === 'empty') return <div className="viewer"><div className="empty">This file is empty (0 bytes).</div></div>;
-  if (d.partKind === 'pdf') return <div className="viewer">{url ? <iframe key={page} src={url + (page ? `#page=${page}` : '')} title={d.name} /> : <div className="empty">{missing ? 'The original file is not stored in this browser. Upload it again to view it.' : 'Loading…'}</div>}</div>;
+  if (d.partKind === 'pdf') return <div className="viewer">{pdf ? <PdfView blob={pdf} page={page} /> : <div className="empty">{missing ? 'The original file is not stored in this browser. Upload it again to view it.' : 'Loading…'}</div>}</div>;
   if (d.partKind === 'image') return <div className="viewer">{url ? <img src={url} alt={d.name} /> : <div className="empty">{missing ? 'Image not available.' : 'Loading…'}</div>}</div>;
   if (d.partKind === 'sheet' && part?.sheets) {
     const s = part.sheets[tab];
@@ -505,7 +517,7 @@ function AskModal({ ask, lot, onClose, showToast }: { ask: { to: string; questio
   const text = `Hello,\n\nWe are completing a traceability check on lot ${lot}. Please could you confirm the following:\n\n${q}\n\nThank you.`;
   return (
     <Modal title="Request missing information" onClose={onClose} footer={<>
-      <button className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(text); showToast('Copied'); }}>Copy text</button>
+      <button className="btn ghost sm" onClick={() => { copyText(text); showToast('Copied'); }}>Copy text</button>
       <a className="btn sm" href={`mailto:?subject=${encodeURIComponent('Traceability check – lot ' + lot)}&body=${encodeURIComponent(text)}`} onClick={onClose}>Open in email</a>
     </>}>
       <div className="sub">A short, pre-filled request for just this gap. Edit before sending.</div>
