@@ -9,14 +9,16 @@ import { getFile } from '../lib/store';
 import { alnum, dateOnly, fmtDate, fmtN, fmtRange, variants } from '../lib/normalize';
 import { DropZone, Ext, Modal, Sev, size, useToast, type PickedFile } from '../components/ui';
 
+const fmtK = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n));
+
 type Tab = 'overview' | 'trace' | 'docs' | 'data' | 'checks' | 'report';
 
 interface Props {
   c: CaseMeta; update: (fn: (c: CaseMeta) => CaseMeta) => void; running: boolean;
-  onRetry: (ids?: string[]) => void; onStop: () => void; onAddFiles: (f: PickedFile[]) => void; onReview: () => void; onDelete: () => void;
+  onRetry: (ids?: string[], full?: boolean) => void; onSkip: (ids: string[]) => void; onStop: () => void; onAddFiles: (f: PickedFile[]) => void; onReview: () => void; onDelete: () => void;
 }
 
-export function CaseView({ c, update, running, onRetry, onStop, onAddFiles, onReview, onDelete }: Props) {
+export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFiles, onReview, onDelete }: Props) {
   const [tab, setTab] = useState<Tab>('overview');
   const [docSel, setDocSel] = useState<string | null>(null);
   const [ask, setAsk] = useState<{ to: string; question: string } | null>(null);
@@ -37,6 +39,8 @@ export function CaseView({ c, update, running, onRetry, onStop, onAddFiles, onRe
   useEffect(() => { setLotDraft(c.lot); setAliasDraft(c.aliases.join(', ')); }, [c.lot, c.aliases.join(',')]);
   const applyLot = () => update(x => ({ ...x, lot: lotDraft.trim(), aliases: aliasDraft.split(',').map(s => s.trim()).filter(Boolean) }));
 
+  const tok = c.docs.reduce((a, d) => (d.usage ? { input: a.input + d.usage.input, cached: a.cached + d.usage.cached, output: a.output + d.usage.output, thinking: a.thinking + d.usage.thinking, calls: a.calls + d.usage.calls } : a), { input: 0, cached: 0, output: 0, thinking: 0, calls: 0 });
+  if (c.aiReview?.usage) { tok.input += c.aiReview.usage.input; tok.output += c.aiReview.usage.output; tok.thinking += c.aiReview.usage.thinking; tok.calls += c.aiReview.usage.calls; }
   const elapsed = c.readStarted && c.readFinished ? Math.max(1, Math.round((Date.parse(c.readFinished) - Date.parse(c.readStarted)) / 60000)) : null;
 
   return (
@@ -44,7 +48,8 @@ export function CaseView({ c, update, running, onRetry, onStop, onAddFiles, onRe
       <div className="casehead">
         <div>
           <div className="h1">{c.name}</div>
-          <div className="sub">{t?.product ? t.product + ' · ' : ''}{counts.done} of {counts.total} documents read{elapsed ? ` in ${elapsed} min` : ''}{c.requestedAt ? ` · request received ${new Date(c.requestedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</div>
+          <div className="sub">{t?.product ? t.product + ' · ' : ''}{counts.done} of {counts.total} documents read{elapsed ? ` in ${elapsed} min` : ''}{c.requestedAt ? ` · request received ${new Date(c.requestedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}
+            {tok.calls > 0 && <span title={`${tok.calls} Gemini calls · input ${fmtN(tok.input)} tokens (${fmtN(tok.cached)} from cache) · output ${fmtN(tok.output)} · thinking ${fmtN(tok.thinking)}`}> · Gemini: {fmtK(tok.input)} in / {fmtK(tok.output + tok.thinking)} out tokens</span>}</div>
         </div>
         <div className="lotbox">
           <span className="small muted" style={{ fontWeight: 700 }}>LOT</span>
@@ -59,7 +64,7 @@ export function CaseView({ c, update, running, onRetry, onStop, onAddFiles, onRe
 
       {(c.status === 'processing' || running || counts.queued > 0 || counts.reading > 0) && (
         <div className="card pad" style={{ marginTop: 12 }}>
-          <div className="proc"><span className="spin" /><div className="grow"><b>Reading documents with Gemini</b> <span className="muted small">· {counts.done} done, {counts.reading} reading, {counts.queued} waiting{counts.failed ? `, ${counts.failed} failed` : ''}. Scans and handwriting take longer. You can look around while it works.</span>
+          <div className="proc"><span className="spin" /><div className="grow"><b>Reading documents with Gemini</b> <span className="muted small">· {counts.done} done, {counts.reading} reading, {counts.queued} waiting{c.docs.filter(d => d.status === 'skipped' && d.note?.startsWith('Looks like')).length ? `, ${c.docs.filter(d => d.status === 'skipped' && d.note?.startsWith('Looks like')).length} templates/photos not sent` : ''}{counts.failed ? `, ${counts.failed} failed` : ''}. Scans and handwriting take longer. You can look around while it works.</span>
             <div className="progress" style={{ marginTop: 8 }}><span style={{ width: pct + '%' }} /></div></div>
             <button className="btn ghost sm" onClick={onStop}>Pause</button></div>
         </div>
@@ -78,7 +83,7 @@ export function CaseView({ c, update, running, onRetry, onStop, onAddFiles, onRe
 
       {tab === 'overview' && t && <Overview c={c} m={m} t={t} findings={allF} openDoc={openDoc} goChecks={() => setTab('checks')} onReview={onReview} />}
       {tab === 'trace' && t && <TraceTab m={m} t={t} openDoc={openDoc} c={c} />}
-      {tab === 'docs' && <DocsTab c={c} m={m} t={t} sel={docSel} setSel={setDocSel} onRetry={onRetry} onAddFiles={onAddFiles} />}
+      {tab === 'docs' && <DocsTab c={c} m={m} t={t} sel={docSel} setSel={setDocSel} onRetry={onRetry} onSkip={onSkip} onAddFiles={onAddFiles} />}
       {tab === 'data' && t && <DataTab m={m} t={t} c={c} openDoc={openDoc} />}
       {tab === 'checks' && t && <ChecksTab findings={findings} ai={aiFindings} c={c} m={m} openDoc={openDoc} onAsk={setAsk} onReview={onReview} />}
       {tab === 'report' && t && <ReportTab c={c} m={m} t={t} findings={findings} update={update} showToast={showToast} />}
@@ -296,7 +301,7 @@ function RecTable({ recs, m, t, openDoc }: { recs: string[]; m: Model; t: Trace;
 /* Documents                                                           */
 /* ================================================================== */
 
-function DocsTab({ c, m, t, sel, setSel, onRetry, onAddFiles }: { c: CaseMeta; m: Model; t: Trace | null; sel: string | null; setSel: (s: string) => void; onRetry: (ids?: string[]) => void; onAddFiles: (f: PickedFile[]) => void }) {
+function DocsTab({ c, m, t, sel, setSel, onRetry, onSkip, onAddFiles }: { c: CaseMeta; m: Model; t: Trace | null; sel: string | null; setSel: (s: string) => void; onRetry: (ids?: string[], full?: boolean) => void; onSkip: (ids: string[]) => void; onAddFiles: (f: PickedFile[]) => void }) {
   const roots = c.docs.filter(d => !d.parentId || !c.docs.some(x => x.id === d.parentId));
   const kids = (id: string) => c.docs.filter(d => d.parentId === id);
   const cur = c.docs.find(d => d.id === sel) ?? c.docs.find(d => d.status === 'done') ?? c.docs[0];
@@ -320,12 +325,12 @@ function DocsTab({ c, m, t, sel, setSel, onRetry, onAddFiles }: { c: CaseMeta; m
         <div className="card doclist">{roots.map(d => <Item key={d.id} d={d} depth={0} />)}</div>
         <DropZone compact onFiles={onAddFiles} />
       </div>
-      {cur ? <DocDetail d={cur} part={c.parts.find(p => p.id === cur.id)} m={m} onRetry={onRetry} c={c} /> : <div className="card pad sub">No documents.</div>}
+      {cur ? <DocDetail d={cur} part={c.parts.find(p => p.id === cur.id)} m={m} onRetry={onRetry} onSkip={onSkip} c={c} /> : <div className="card pad sub">No documents.</div>}
     </div>
   );
 }
 
-function DocDetail({ d, part, m, onRetry, c }: { d: Doc; part?: Part; m: Model; onRetry: (ids?: string[]) => void; c: CaseMeta }) {
+function DocDetail({ d, part, m, onRetry, onSkip, c }: { d: Doc; part?: Part; m: Model; onRetry: (ids?: string[], full?: boolean) => void; onSkip: (ids: string[]) => void; c: CaseMeta }) {
   const x = d.extraction;
   const recs = m.recs.filter(r => r.docId === d.id);
   const [page, setPage] = useState<number | undefined>(undefined);
@@ -336,8 +341,11 @@ function DocDetail({ d, part, m, onRetry, c }: { d: Doc; part?: Part; m: Model; 
       <div className="card pad">
         <div className="spread">
           <div className="grow"><div style={{ fontWeight: 700, fontSize: 15 }}>{x?.title || d.name}</div>
-            <div className="sub">{d.name}{parent ? ` · from ${parent.name}` : ''}{d.pages ? ` · ${d.pages} pages` : ''}{d.model ? ` · read by ${d.model}${d.ms ? ` in ${Math.round(d.ms / 1000)}s` : ''}` : ''}</div></div>
-          {(d.status === 'done' || d.status === 'failed') && <button className="btn ghost sm" onClick={() => onRetry([d.id])}>{d.status === 'failed' ? 'Retry' : 'Read again'}</button>}
+            <div className="sub">{d.name}{parent ? ` · from ${parent.name}` : ''}{d.pages ? ` · ${d.pages} pages` : ''}{d.model ? ` · read by ${d.model}${d.ms ? ` in ${Math.round(d.ms / 1000)}s` : ''}` : ''}{d.usage ? ` · ${fmtK(d.usage.input)} in / ${fmtK(d.usage.output + d.usage.thinking)} out tokens` : ''}</div></div>
+          {d.status === 'failed' && <button className="btn ghost sm" onClick={() => onRetry([d.id])}>Retry</button>}
+          {d.status === 'done' && /lite/.test(d.model ?? '') && <button className="btn ghost sm" onClick={() => onRetry([d.id], true)} title="Uses the full model: better on poor scans, costs more">Read again (full model)</button>}
+          {d.status === 'done' && !/lite/.test(d.model ?? '') && <button className="btn ghost sm" onClick={() => onRetry([d.id])}>Read again</button>}
+          {d.status === 'queued' && <button className="btn ghost sm" onClick={() => onSkip([d.id])}>Skip this file</button>}
           {d.status === 'skipped' && ['pdf', 'image', 'sheet', 'docx', 'email', 'text'].includes(d.partKind) && <button className="btn ghost sm" onClick={() => onRetry([d.id])}>Read anyway</button>}
           {m.copies.has(d.id) && <span className="tag amber">copy of another document, counted once</span>}
         </div>

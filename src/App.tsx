@@ -11,14 +11,14 @@ import { CaseView } from './views/CaseView';
 import { Profiles } from './views/Profiles';
 
 export type View = { name: 'home' } | { name: 'new' } | { name: 'case'; id: string } | { name: 'profiles' };
-const CONCURRENCY = 3;
+const CONCURRENCY = 5;
 
 export default function App() {
   const [cases, setCases] = useState<CaseMeta[]>(() => loadCases());
   const [profiles, setProfiles] = useState<Profile[]>(() => loadProfiles());
   const [settings, setSettings] = useState(loadSettings);
   const [view, setView] = useState<View>(() => (loadCases().length ? { name: 'home' } : { name: 'new' }));
-  const [ai, setAi] = useState<{ ready: boolean; mock: boolean; model: string } | null>(null);
+  const [ai, setAi] = useState<{ ready: boolean; mock: boolean; model: string; lite?: string; thinking?: string } | null>(null);
   const casesRef = useRef(cases); casesRef.current = cases;
   const profilesRef = useRef(profiles); profilesRef.current = profiles;
   const running = useRef(new Map<string, AbortController>());
@@ -63,8 +63,10 @@ export default function App() {
         const c = casesRef.current.find(x => x.id === cid)!;
         const part = c.parts.find(p => p.id === d.id)!;
         try {
-          const r = await extractOne(part, hintsFor(c, profilesRef.current), ctrl.signal);
-          patchDoc(cid, d.id, { status: 'done', extraction: r.extraction, model: r.model, ms: r.ms });
+          const r = await extractOne(part, hintsFor(c, profilesRef.current), ctrl.signal, !!d.full);
+          const prev = c.docs.find(x => x.id === d.id)?.usage;
+          const usage = r.usage ? (prev ? { input: prev.input + r.usage.input, cached: prev.cached + r.usage.cached, output: prev.output + r.usage.output, thinking: prev.thinking + r.usage.thinking, calls: prev.calls + r.usage.calls } : r.usage) : prev;
+          patchDoc(cid, d.id, { status: 'done', extraction: r.extraction, model: r.model, ms: r.ms, usage, full: false });
           casesRef.current = casesRef.current.map(cc => (cc.id === cid ? { ...cc, docs: cc.docs.map(x => (x.id === d.id ? { ...x, status: 'done', extraction: r.extraction } : x)) } : cc));
           // the lot is often only known once the request email has been read
           const cur = casesRef.current.find(x => x.id === cid)!;
@@ -96,6 +98,11 @@ export default function App() {
   }, [update, patchDoc, review]);
 
   const stop = useCallback((cid: string) => running.current.get(cid)?.abort(), []);
+  const skip = useCallback((cid: string, ids: string[]) => {
+    const fix = (d: Doc): Doc => (ids.includes(d.id) && d.status === 'queued' ? { ...d, status: 'skipped', note: 'Skipped by you.' } : d);
+    update(cid, c => ({ ...c, docs: c.docs.map(fix) }));
+    casesRef.current = casesRef.current.map(c => (c.id === cid ? { ...c, docs: c.docs.map(fix) } : c));
+  }, [update]);
 
   /* ---- new trace: upload, unpack, queue ---- */
   const create = useCallback(async (inp: NewTraceInput, onProgress: (s: string) => void) => {
@@ -126,9 +133,10 @@ export default function App() {
     setTimeout(() => process(cid), 50);
   }, [update, process]);
 
-  const retry = useCallback((cid: string, docIds?: string[]) => {
-    update(cid, c => ({ ...c, docs: c.docs.map(d => ((docIds ? docIds.includes(d.id) : d.status === 'failed') ? { ...d, status: 'queued', error: undefined } : d)) }));
-    casesRef.current = casesRef.current.map(c => (c.id === cid ? { ...c, docs: c.docs.map(d => ((docIds ? docIds.includes(d.id) : d.status === 'failed') ? { ...d, status: 'queued' } : d)) } : c));
+  const retry = useCallback((cid: string, docIds?: string[], full = false) => {
+    const fix = (d: Doc): Doc => ((docIds ? docIds.includes(d.id) : d.status === 'failed') ? { ...d, status: 'queued', error: undefined, full } : d);
+    update(cid, c => ({ ...c, docs: c.docs.map(fix) }));
+    casesRef.current = casesRef.current.map(c => (c.id === cid ? { ...c, docs: c.docs.map(fix) } : c));
     setTimeout(() => process(cid), 50);
   }, [update, process]);
 
@@ -150,7 +158,7 @@ export default function App() {
   const aiPill = useMemo(() => {
     if (!ai) return <span className="pill"><span className="dot" />Checking Gemini…</span>;
     if (!ai.ready) return <span className="pill bad" title="Add GEMINI_API_KEY in AI Studio Secrets"><span className="dot" />Gemini key missing</span>;
-    return <span className="pill ok" title={ai.model}><span className="dot" />{ai.mock ? 'Mock AI (test mode)' : 'Gemini connected'}</span>;
+    return <span className="pill ok" title={`Scans: ${ai.model} · typed documents: ${ai.lite ?? ai.model} · thinking: ${ai.thinking ?? 'default'}`}><span className="dot" />{ai.mock ? 'Mock AI (test mode)' : 'Gemini connected'}</span>;
   }, [ai]);
 
   return (
@@ -169,7 +177,7 @@ export default function App() {
       {view.name === 'new' && <NewTrace aiReady={!!ai?.ready} onCreate={create} settings={settings} setSettings={setSettings} />}
       {view.name === 'profiles' && <Profiles profiles={profiles} setProfiles={setProfiles} />}
       {view.name === 'case' && cur && (
-        <CaseView key={cur.id} c={cur} update={fn => update(cur.id, fn)} onRetry={ids => retry(cur.id, ids)} onStop={() => stop(cur.id)}
+        <CaseView key={cur.id} c={cur} update={fn => update(cur.id, fn)} onRetry={(ids, full) => retry(cur.id, ids, full)} onSkip={ids => skip(cur.id, ids)} onStop={() => stop(cur.id)}
           onAddFiles={f => addFiles(cur.id, f)} onReview={() => review(cur.id)} onDelete={() => remove(cur.id)} running={running.current.has(cur.id)} />
       )}
       {view.name === 'case' && !cur && <div className="page"><p className="sub">This trace no longer exists.</p></div>}

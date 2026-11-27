@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Extraction, Part } from '../src/lib/types';
 import { sheetPreview } from '../src/lib/sheets';
-import { EXTRACTION_SCHEMA, REVIEW_SCHEMA, extractionPrompt, reviewPrompt } from './prompts';
+import { EXTRACTION_SCHEMA, EXTRACTION_SYSTEM, REVIEW_SCHEMA, extractionPrompt, reviewPrompt } from './prompts';
 
 const key = process.env.GEMINI_API_KEY ?? process.env.API_KEY ?? '';
 const ai = key ? new GoogleGenAI({ apiKey: key }) : null;
@@ -12,9 +12,19 @@ const MOCK_DIR = process.env.SFS_MOCK_DIR ?? '';
 
 // Tried in order until one exists for this key. Set GEMINI_MODEL to force one.
 const CANDIDATES = [process.env.GEMINI_MODEL, 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash'].filter(Boolean) as string[];
-let working: string | null = null;
+// Cheaper, faster model for typed documents (emails, Word, spreadsheets, text PDFs). GEMINI_MODEL_LITE to force one;
+// set it to the main model name to switch the cheap tier off.
+const LITE = [process.env.GEMINI_MODEL_LITE, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'].filter(Boolean) as string[];
+// Thinking tokens are billed as output. Reading a document needs little of it. SFS_THINKING=off|low|medium|high
+const THINKING = (process.env.SFS_THINKING ?? 'low').toLowerCase();
+const working: Record<string, string | null> = { main: null, lite: null };
+const noThinking = new Set<string>();   // models that rejected the thinking setting
 
-export const aiStatus = () => ({ ready: !!ai || !!MOCK_DIR, mock: !ai && !!MOCK_DIR, model: working ?? (MOCK_DIR && !ai ? 'mock' : CANDIDATES[0]) });
+export interface Usage { input: number; cached: number; output: number; thinking: number; calls: number }
+const totals: Usage = { input: 0, cached: 0, output: 0, thinking: 0, calls: 0 };
+export const usageTotals = () => ({ ...totals });
+
+export const aiStatus = () => ({ ready: !!ai || !!MOCK_DIR, mock: !ai && !!MOCK_DIR, model: working.main ?? (MOCK_DIR && !ai ? 'mock' : CANDIDATES[0]), lite: working.lite ?? LITE[0], thinking: THINKING });
 
 const INLINE_LIMIT = 14 * 1024 * 1024;
 
@@ -31,28 +41,46 @@ export function friendlyError(e: any): string {
   return s.slice(0, 300);
 }
 
-async function generate(contents: any[], schema: any, maxOut = 65536): Promise<{ json: any; model: string }> {
+function thinkingFor(model: string): any {
+  if (noThinking.has(model)) return undefined;
+  if (/^gemini-2\.5/.test(model)) return { thinkingBudget: THINKING === 'off' ? (/pro/.test(model) ? 128 : 0) : THINKING === 'low' ? 512 : THINKING === 'medium' ? 2048 : -1 };
+  return { thinkingLevel: THINKING === 'off' ? 'MINIMAL' : THINKING.toUpperCase() };
+}
+
+async function generate(contents: any[], schema: any, opts: { tier?: 'main' | 'lite'; maxOut?: number; system?: string } = {}): Promise<{ json: any; model: string; usage: Usage }> {
   if (!ai) throw new Error('No Gemini API key. Add GEMINI_API_KEY in AI Studio Secrets.');
-  const list = working ? [working, ...CANDIDATES.filter(m => m !== working)] : CANDIDATES;
+  const tier = opts.tier ?? 'main';
+  const base = tier === 'lite' ? [...LITE, ...CANDIDATES] : CANDIDATES;
+  const w = working[tier];
+  const list = w ? [w, ...base.filter(m => m !== w)] : base;
   let lastErr: any;
   for (const model of list) {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
+        const thinkingConfig = thinkingFor(model);
         const r = await ai.models.generateContent({
           model, contents,
-          config: { responseMimeType: 'application/json', responseJsonSchema: schema, maxOutputTokens: maxOut, temperature: 0.1 },
+          config: {
+            ...(opts.system ? { systemInstruction: opts.system } : {}),
+            responseMimeType: 'application/json', responseJsonSchema: schema, maxOutputTokens: opts.maxOut ?? 16384, temperature: 0.1,
+            ...(thinkingConfig ? { thinkingConfig } : {}),
+          },
         });
-        working = model;
+        working[tier] = model;
+        const u = r.usageMetadata ?? {};
+        const usage: Usage = { input: u.promptTokenCount ?? 0, cached: u.cachedContentTokenCount ?? 0, output: u.candidatesTokenCount ?? 0, thinking: u.thoughtsTokenCount ?? 0, calls: 1 };
+        totals.input += usage.input; totals.cached += usage.cached; totals.output += usage.output; totals.thinking += usage.thinking; totals.calls++;
         const text = r.text ?? '';
         const finish = r.candidates?.[0]?.finishReason;
         const json = parseJson(text);
         if (json === undefined) throw new Error('Gemini returned unreadable JSON' + (finish ? ` (finish: ${finish})` : ''));
         if (finish === 'MAX_TOKENS') json.__truncated = true;
-        return { json, model };
+        return { json, model, usage };
       } catch (e: any) {
         lastErr = e;
-        if (isNotFound(e)) break;               // try the next model
         const s = String(e?.message ?? e);
+        if (isNotFound(e)) break;               // try the next model
+        if (/thinking/i.test(s) && /400|INVALID_ARGUMENT|not supported|unsupported/i.test(s) && !noThinking.has(model)) { noThinking.add(model); attempt--; continue; }
         if (/429|503|UNAVAILABLE|RESOURCE_EXHAUSTED|overloaded|ECONNRESET|fetch failed/i.test(s) && attempt < 2) {
           await new Promise(r => setTimeout(r, 4000 * (attempt + 1))); continue;
         }
@@ -95,32 +123,53 @@ async function fileParts(part: Part, bytes: Uint8Array): Promise<any[]> {
   return [];
 }
 
-export async function extractPart(part: Part, bytes: Uint8Array, hints?: string): Promise<{ extraction: Extraction; model: string }> {
-  if (MOCK_DIR && !ai) return { extraction: mockFor(part), model: 'mock' };
+/** Scans and photos need the full model; typed documents are read well by the cheaper one. */
+function tierFor(part: Part): 'main' | 'lite' {
+  if (part.kind === 'image') return 'main';
+  if (part.kind === 'pdf') return part.textLayer ? 'lite' : 'main';
+  return 'lite';
+}
+
+export async function extractPart(part: Part, bytes: Uint8Array, hints?: string, opts: { forceMain?: boolean } = {}): Promise<{ extraction: Extraction; model: string; usage?: Usage; tier: string }> {
+  if (MOCK_DIR && !ai) return { extraction: mockFor(part), model: 'mock', tier: tierFor(part) };
   let body = '', kind = 'document';
   if (part.kind === 'sheet') { kind = 'spreadsheet'; body = 'SPREADSHEET PREVIEW:\n' + sheetPreview(part.sheets ?? []); }
   else if (part.kind === 'email') {
     kind = 'email';
     const e = part.email!;
-    body = `EMAIL\nFrom: ${e.from}\nTo: ${e.to}\nDate: ${e.date}\nSubject: ${e.subject}\nAttachments: ${e.attachments.join(', ') || 'none'}\n\n${(part.text ?? '').slice(0, 100000)}`;
+    body = `EMAIL\nFrom: ${e.from}\nTo: ${e.to}\nDate: ${e.date}\nSubject: ${e.subject}\nAttachments: ${e.attachments.join(', ') || 'none'}\n\n${stripQuoted(part.text ?? '').slice(0, 40000)}`;
   }
-  else if (part.kind === 'docx' || part.kind === 'text') { kind = part.kind === 'docx' ? 'Word document' : 'text file'; body = 'DOCUMENT TEXT:\n' + (part.text ?? '').slice(0, 200000); }
-  else if (part.kind === 'pdf') kind = `PDF${part.pages ? ', ' + part.pages + ' pages' : ''}`;
+  else if (part.kind === 'docx' || part.kind === 'text') { kind = part.kind === 'docx' ? 'Word document' : 'text file'; body = 'DOCUMENT TEXT:\n' + (part.text ?? '').slice(0, 120000); }
+  else if (part.kind === 'pdf') kind = `PDF${part.pages ? ', ' + part.pages + ' pages' : ''}${part.textLayer ? ', typed' : ', scanned'}`;
   else if (part.kind === 'image') kind = 'image / photo';
   const media = await fileParts(part, bytes);
-  const prompt = extractionPrompt({ name: part.name, kind, hints });
-  const contents = [{ role: 'user', parts: [...media, { text: prompt + (body ? '\n\n' + body : '') }] }];
-  const { json, model } = await generate(contents, EXTRACTION_SCHEMA);
-  return { extraction: json as Extraction, model };
+  const tier = opts.forceMain ? 'main' : tierFor(part);
+  const contents = [{ role: 'user', parts: [...media, ...(body ? [{ text: body }] : []), { text: extractionPrompt({ name: part.name, kind, hints }) }] }];
+  const maxOut = part.kind === 'pdf' && (part.pages ?? 1) > 10 ? 32768 : part.kind === 'sheet' ? 12288 : 16384;
+  let { json, model, usage } = await generate(contents, EXTRACTION_SCHEMA, { tier, maxOut, system: EXTRACTION_SYSTEM });
+  // The cheap model came back empty-handed on a PDF: read it once more with the full model
+  const x = json as Extraction;
+  if (tier === 'lite' && part.kind === 'pdf' && (x.readable === 'no' || (!x.refs?.length && !x.lots?.length && !x.events?.length && !x.units?.length))) {
+    const again = await generate(contents, EXTRACTION_SCHEMA, { tier: 'main', maxOut, system: EXTRACTION_SYSTEM });
+    usage = { input: usage.input + again.usage.input, cached: usage.cached + again.usage.cached, output: usage.output + again.usage.output, thinking: usage.thinking + again.usage.thinking, calls: 2 };
+    return { extraction: again.json, model: again.model, usage, tier: 'main' };
+  }
+  return { extraction: x, model, usage, tier };
 }
 
-export async function review(payload: string): Promise<{ review: any; model: string }> {
+/** Drop the quoted thread below a reply: the earlier emails are usually uploaded too. */
+function stripQuoted(t: string): string {
+  const m = t.search(/\n\s*(From:\s.+\n\s*Sent:|Van:\s.+\n\s*Verzonden:|-----Original Message-----|On .{5,80} wrote:)/i);
+  return m > 400 ? t.slice(0, m) + '\n[earlier messages in the thread, shortened]\n' + t.slice(m, m + 4000) : t;
+}
+
+export async function review(payload: string): Promise<{ review: any; model: string; usage?: Usage }> {
   if (MOCK_DIR && !ai) {
     const f = path.join(MOCK_DIR, '_review.json');
     return { review: fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { narrative: 'Mock review.', findings: [], report_check: [] }, model: 'mock' };
   }
-  const { json, model } = await generate([{ role: 'user', parts: [{ text: reviewPrompt(payload) }] }], REVIEW_SCHEMA, 32768);
-  return { review: json, model };
+  const { json, model, usage } = await generate([{ role: 'user', parts: [{ text: reviewPrompt(payload) }] }], REVIEW_SCHEMA, { maxOut: 16384 });
+  return { review: json, model, usage };
 }
 
 function mockFor(part: Part): Extraction {

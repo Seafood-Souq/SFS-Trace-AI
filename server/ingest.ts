@@ -116,9 +116,12 @@ export async function ingest(name: string, bytes: Uint8Array, path = '', parentI
     else if (kind === 'docx') part.text = await docxText(bytes);
     else if (kind === 'text') part.text = new TextDecoder().decode(bytes).slice(0, 300000);
     else if (kind === 'pdf') {
-      const s = Buffer.from(bytes.subarray(0, Math.min(bytes.length, 4_000_000))).toString('latin1');
+      const s = Buffer.from(bytes.subarray(0, Math.min(bytes.length, 8_000_000))).toString('latin1');
       const m = s.match(/\/Type\s*\/Pages[^>]*?\/Count\s+(\d+)/) ?? s.match(/\/Count\s+(\d+)/);
       if (m) part.pages = Number(m[1]);
+      // Typed PDF (has fonts, few page images) -> the cheaper model reads it well
+      const fonts = (s.match(/\/Font\b/g) ?? []).length, images = (s.match(/\/Subtype\s*\/Image/g) ?? []).length;
+      part.textLayer = fonts > 0 && images < Math.max(2, part.pages ?? 1);
     }
     else if (kind === 'email' && /\.eml$/i.test(name)) {
       const e = emlParse(bytes);

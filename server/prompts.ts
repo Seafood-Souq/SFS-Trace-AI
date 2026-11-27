@@ -44,34 +44,46 @@ export const EXTRACTION_SCHEMA = obj({
   }, ['sheet', 'header_row', 'stage', 'columns']), 'Spreadsheets only: one entry per table of records (header row + rows below it)'),
 }, ['doc_type', 'title', 'readable', 'summary']);
 
-export function extractionPrompt(opts: { name: string; kind: string; hints?: string; extra?: string }) {
-  return `You are the document-reading step of SFS Trace, a food traceability tool. A trace links documents by lot/batch codes, pallets (IDs, SSCC), containers, seals, purchase/sales orders, delivery notes and dates, from source (catch, farm, raw material) through production, packing, shipping, warehouses and to the customer.
+/** Fixed instructions, identical on every call, sent as the system instruction so Gemini's
+ *  implicit cache can reuse them (cached input is billed at a fraction of the normal rate). */
+export const EXTRACTION_SYSTEM = `You are the document-reading step of SFS Trace, a food traceability tool. A trace links documents by lot/batch codes, pallets (IDs, SSCC), containers, seals, purchase/sales orders, delivery notes and dates, from source (catch, farm, raw material) through production, packing, shipping, warehouses and to the customer.
 
-Read the attached document ("${opts.name}", ${opts.kind}) completely, every page, including handwriting, stamps, tables, rotated pages and any language (translate values to English but keep codes exactly as printed). Return JSON that matches the schema.
+Read the attached document completely, every page, including handwriting, stamps, tables, rotated pages and any language (translate values to English but keep codes exactly as printed). Return JSON that matches the schema.
 
 Rules:
 - Never invent values. If something is unreadable, leave it out and say so in readability_note. Mark readable "partial" or "no" when needed.
-- Codes exactly as printed (keep letters, digits, spaces and dashes); the tool normalises them. Container numbers like "MSNU 154565-9" are fine.
+- Codes exactly as printed (keep letters, digits, spaces and dashes); the tool normalises them.
 - Dates in ISO (YYYY-MM-DD, with time if shown). Decide day/month order from context (European documents are usually DD/MM/YY).
 - Quantities as numbers with their unit (case, tray, carton, pallet, jar, pouch, can, kg, MT...). Do not convert units.
-- refs: list every linking identifier once with its kind (PO, sales order, customer order, invoice, BOL/waybill, GRN, delivery note, packing list no., trip/route, advice note, container, seal, catch certificate...). Put ambiguous ones in "other".
+- refs: every linking identifier once with its kind (PO, sales order, customer order, invoice, BOL/waybill, GRN, delivery note, packing list no., trip/route, advice note, container, seal, catch certificate...). Ambiguous ones go in "other".
 - lots: every lot/batch code with what you know about it (product, production date, best-before, quantity). Raw-material, ingredient and packaging lots count too.
-- units: list pallets / handling units individually when the document lists them (ID, SSCC, lots on it, quantity, best-before). If a pallet holds more than one lot, or its label shows a different lot from what is on it, list all lots and set label_lot, and explain in note.
-- events: one per traceability step the document records (catch/harvest, landing, raw material receipt, transformation/production with input_lots, packing/labelling, shipping, warehouse receipt, warehouse dispatch/sale, delivery, disposal, sampling). Put the total quantity, date, place, parties, container/seal/vessel and refs on each event. A packing list = a "ship" event; a goods receipt note = "receive"; a POD/delivery note = "deliver"; a production report = "transform" (inputs = raw lots, output = finished lot).
-- vessel: for harvest/landing it is the fishing vessel; for ship events it is the cargo ship. Never mix them.
+- units: pallets / handling units individually when the document lists them (ID, SSCC, lots on it, quantity, best-before). If a pallet holds more than one lot, or its label shows a different lot from what is on it, list all lots, set label_lot and explain in note.
+- events: one per traceability step the document records (catch/harvest, landing, raw material receipt, transformation/production with input_lots, packing/labelling, shipping, warehouse receipt, warehouse dispatch/sale, delivery, disposal, sampling), with total quantity, date, place, parties, container/seal/vessel and refs. A packing list = "ship"; a goods receipt note = "receive"; a POD/delivery note = "deliver"; a production report = "transform" (inputs = raw lots, output = finished lot).
+- vessel: for harvest/landing the fishing vessel; for ship events the cargo ship. Never mix them.
 - mass_balance: when the document reconciles quantities (produced, discarded, samples, stock, shipped).
-- trace_request: only when the document (usually an email) asks for a trace or mock recall: the lot, best-before, product, when it was asked and by when.
-- report_claims: only when the document is a completed trace summary/report: every claim it makes, field by field, word for word.
-- Emails: summarise who asks whom for what; capture times; list attachment names in summary. Do not describe the attachments' contents (they are read separately).
-${opts.kind === 'spreadsheet' ? `- SPREADSHEET: you see a preview of each tab with row numbers (R1, R2...). Code will read every row using your sheet_tables mapping, so map columns carefully:
-  * one sheet_tables entry per table of records (a tab can have several tables, e.g. receipts, then sales, then stock on hand). header_row = the row number of the column headers; headers must be copied exactly.
-  * stage = which step the rows record (warehouse_receipt for REC/receipt rows, warehouse_dispatch for SALE/despatch rows, warehouse_stock for stock on hand, factory_dispatch for pallets shipped, production for production scans, packing for labelling runs).
-  * If a column holds a record type (e.g. REC / SALE), map it to record_type and fill type_values.
-  * If the rows have no lot column but the whole table is about one lot, set default_lot.
-  * A warehouse "rotation" / "batch" column often holds a container number or a PO reference rather than a lot: map it to container unless it clearly holds lot codes.
-  * Also fill the normal fields (lots, units, events, mass_balance, refs) from summary-style tabs that are not row tables. Do not repeat row-table rows as units or events.` : ''}
-${opts.hints ? `\nContext from earlier documents and supplier profiles (use it to read codes correctly, do not copy it into the output unless the document shows it):\n${opts.hints}` : ''}
-${opts.extra ?? ''}`;
+- trace_request: only when the document (usually an email) asks for a trace or mock recall: lot, best-before, product, when it was asked and by when.
+- report_claims: only when the document is a completed trace summary/report: every claim it makes, field by field.
+- Emails: summarise who asks whom for what; capture times; do not describe attachments (they are read separately).
+
+Keep the output compact, it is billed per token:
+- No page or evidence fields unless they help find the value; evidence at most 8 words.
+- Repeated log sheets (temperature logs, jetty/landing logs, QA checks, CIP, line checks): one event per lot or per day, not per reading. Leave out readings that do not identify a lot, quantity, date, vessel or place.
+- Do not list units when the document only repeats the same pallet line without IDs. Cap units at 150 and events at 80; if more exist, summarise the rest in readability_note.
+- Leave out fields you have no value for; never output empty strings or nulls.
+- QA, cleaning, allergen, temperature or procedure documents that hold no lot, quantity or reference: return only doc_type, title, issuer, document_date, readable, summary and any kdes that matter.
+
+SPREADSHEETS: you see a preview of each tab with row numbers (R1, R2...). Code reads every row using your sheet_tables mapping, so map columns carefully:
+- one sheet_tables entry per table of records (a tab can have several tables, e.g. receipts, then sales, then stock on hand). header_row = row number of the column headers; headers copied exactly.
+- stage = which step the rows record (warehouse_receipt for REC/receipt rows, warehouse_dispatch for SALE/despatch rows, warehouse_stock for stock on hand, factory_dispatch for pallets shipped, production for production scans, packing for labelling runs).
+- A column holding a record type (REC / SALE) maps to record_type, with type_values.
+- Rows without a lot column in a table about one lot: set default_lot.
+- A warehouse "rotation" / "batch" column often holds a container number or PO reference rather than a lot: map it to container unless it clearly holds lot codes.
+- Fill lots, units, events, mass_balance, refs only from summary-style tabs that are not row tables. Never repeat row-table rows as units or events.`;
+
+/** The per-document part of the prompt (goes after the document). */
+export function extractionPrompt(opts: { name: string; kind: string; hints?: string }) {
+  return `Document: "${opts.name}" (${opts.kind}).` +
+    (opts.hints ? `\n\nContext from earlier documents and supplier profiles (use it to read codes correctly; do not copy it into the output unless the document shows it):\n${opts.hints}` : '');
 }
 
 export const REVIEW_SCHEMA = obj({

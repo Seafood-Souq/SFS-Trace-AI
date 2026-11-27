@@ -21,6 +21,7 @@ export interface Part {
   sheets?: SheetData[];        // for kind=sheet (all rows, parsed on the server)
   text?: string;               // for docx/email/text (plain text)
   pages?: number;              // for pdf
+  textLayer?: boolean;         // typed PDF (not a scan)
   hash?: string;               // content hash, to spot the same file sent twice
   dupOf?: string;              // set by the browser when this file duplicates another
 }
@@ -238,6 +239,8 @@ export interface Doc {
   pages?: number;
   model?: string;
   ms?: number;
+  usage?: { input: number; cached: number; output: number; thinking: number; calls: number };
+  full?: boolean;              // read with the full model on the next run
 }
 
 export type Severity = 'critical' | 'major' | 'minor' | 'info' | 'ok';
@@ -288,6 +291,7 @@ export interface CaseMeta {
 export interface AiReview {
   at: string;
   model?: string;
+  usage?: { input: number; cached: number; output: number; thinking: number; calls: number };
   narrative: string;
   findings: { sev: Severity; title: string; detail: string; impact?: string; docs?: string[]; ask_to?: string; ask_question?: string }[];
   report_check: { field: string; reported: string; evidence: string; status: 'matches' | 'differs' | 'not_in_evidence' | 'missing_in_report'; note?: string }[];

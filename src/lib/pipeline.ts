@@ -3,7 +3,7 @@ import type { AiReview, CaseMeta, Doc, Extraction, Part, Profile } from './types
 import { getFile, putFile } from './store';
 import { alnum } from './normalize';
 
-export async function health(): Promise<{ ok: boolean; ai: { ready: boolean; mock: boolean; model: string } }> {
+export async function health(): Promise<{ ok: boolean; ai: { ready: boolean; mock: boolean; model: string; lite?: string; thinking?: string } }> {
   try { const r = await fetch('/api/health'); return await r.json(); } catch { return { ok: false, ai: { ready: false, mock: false, model: '' } }; }
 }
 
@@ -20,6 +20,9 @@ export async function uploadFile(file: File, path = ''): Promise<Part[]> {
   return parts;
 }
 
+/** File names that are almost never trace evidence: not read unless asked (saves Gemini credits). */
+export const NOT_EVIDENCE = /(procedure|policy|decision tree|classification matrix|incident classification|template|work instruction|specification|spec sheet|\bSOP\b|record sheet|\bphotos?\b|signature|logo)/i;
+
 export function docsFor(parts: Part[], existing: Part[] = []): Doc[] {
   const seen = new Map<string, Part>();
   const byName = new Map<string, Part>();
@@ -32,6 +35,7 @@ export function docsFor(parts: Part[], existing: Part[] = []): Doc[] {
     else if (p.skipped) d.status = 'skipped';
     else if (p.kind === 'unsupported') d.status = 'unsupported';
     else if (p.kind === 'archive') { d.status = 'skipped'; d.note = p.note ?? 'Archive unpacked'; }
+    else if (NOT_EVIDENCE.test(p.name)) { d.status = 'skipped'; d.note = 'Looks like a procedure, form template or photo set rather than trace evidence, so it was not sent to Gemini. Use "Read anyway" if it matters.'; }
     else if (p.hash && seen.has(p.hash)) { d.status = 'skipped'; p.dupOf = seen.get(p.hash)!.id; d.note = `Same file as ${seen.get(p.hash)!.name}${seen.get(p.hash)!.path ? ' in ' + seen.get(p.hash)!.path : ''}, read once.`; }
     else if (['pdf', 'sheet', 'docx', 'image'].includes(p.kind) && sameCopy(p)) { const o = sameCopy(p)!; d.status = 'skipped'; p.dupOf = o.id; d.note = `Another copy of ${o.name} (same name and size), read once. Use "Read again" if it is a different version.`; }
     if (p.hash && !seen.has(p.hash) && d.status === 'queued') seen.set(p.hash, p);
@@ -42,7 +46,7 @@ export function docsFor(parts: Part[], existing: Part[] = []): Doc[] {
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-async function poll(jobId: string, signal?: AbortSignal): Promise<{ result: any; model?: string; ms?: number }> {
+async function poll(jobId: string, signal?: AbortSignal): Promise<{ result: any; model?: string; ms?: number; usage?: any }> {
   for (;;) {
     if (signal?.aborted) throw new Error('Stopped');
     await sleep(1500);
@@ -64,13 +68,13 @@ async function ensureOnServer(p: Part) {
   if (!rr.ok) throw new Error('Could not restore the file on the server.');
 }
 
-export async function extractOne(p: Part, hints: string, signal?: AbortSignal): Promise<{ extraction: Extraction; model?: string; ms?: number }> {
+export async function extractOne(p: Part, hints: string, signal?: AbortSignal, full = false): Promise<{ extraction: Extraction; model?: string; ms?: number; usage?: any }> {
   await ensureOnServer(p);
-  const r = await fetch('/api/extract', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ partId: p.id, hints }) });
+  const r = await fetch('/api/extract', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ partId: p.id, hints, full }) });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error ?? 'Could not start reading');
   const done = await poll(j.jobId, signal);
-  return { extraction: done.result, model: done.model, ms: done.ms };
+  return { extraction: done.result, model: done.model, ms: done.ms, usage: done.usage };
 }
 
 export async function runReview(payload: any): Promise<AiReview> {
@@ -78,7 +82,7 @@ export async function runReview(payload: any): Promise<AiReview> {
   const j = await r.json();
   if (!r.ok) throw new Error(j.error ?? 'Review failed');
   const done = await poll(j.jobId);
-  return { ...done.result, at: new Date().toISOString(), model: done.model };
+  return { ...done.result, at: new Date().toISOString(), model: done.model, usage: done.usage };
 }
 
 /** Context passed to Gemini with each document: the lot being traced, codes seen so far, supplier profiles. */
@@ -88,10 +92,10 @@ export function hintsFor(c: CaseMeta, profiles: Profile[]): string {
   const lots = new Set<string>(), conts = new Set<string>();
   for (const d of c.docs) for (const l of d.extraction?.lots ?? []) lots.add(l.code);
   for (const d of c.docs) for (const r of d.extraction?.refs ?? []) if (r.kind === 'container') conts.add(r.value);
-  if (lots.size) lines.push(`Lot codes already seen: ${[...lots].slice(0, 30).join(', ')}.`);
-  if (conts.size) lines.push(`Containers already seen: ${[...conts].slice(0, 20).join(', ')}.`);
+  if (lots.size) lines.push(`Lot codes already seen: ${[...lots].slice(0, 15).join(', ')}.`);
+  if (conts.size) lines.push(`Containers already seen: ${[...conts].slice(0, 10).join(', ')}.`);
   for (const p of profiles.filter(p => p.lotNotes || p.userNotes).slice(0, 12)) lines.push(`Supplier profile "${p.party}": ${[p.lotNotes, p.userNotes].filter(Boolean).join(' ')}${p.lotExamples.length ? ` Example codes: ${p.lotExamples.slice(0, 4).join(', ')}.` : ''}`);
-  return lines.join('\n').slice(0, 3000);
+  return lines.join('\n').slice(0, 1500);
 }
 
 /** Order: emails first (they say what is being traced), then spreadsheets and Word, then PDFs and images. */
