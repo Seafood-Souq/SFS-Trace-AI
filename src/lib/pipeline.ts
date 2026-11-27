@@ -3,7 +3,8 @@ import type { AiReview, CaseMeta, Doc, Extraction, Part, Profile } from './types
 import { getFile, putFile } from './store';
 import { alnum } from './normalize';
 
-export async function health(): Promise<{ ok: boolean; ai: { ready: boolean; mock: boolean; model: string; lite?: string; thinking?: string } }> {
+export interface Pace { limit: number; max: number; running: number; queued: number; pausedForMs: number }
+export async function health(): Promise<{ ok: boolean; ai: { ready: boolean; mock: boolean; model: string; lite?: string; thinking?: string }; pace?: Pace }> {
   try { const r = await fetch('/api/health'); return await r.json(); } catch { return { ok: false, ai: { ready: false, mock: false, model: '' } }; }
 }
 

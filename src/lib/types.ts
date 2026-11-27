@@ -283,6 +283,7 @@ export interface CaseMeta {
   aiReview?: AiReview;
   reportEdits?: Record<string, string>;
   autoName?: boolean;
+  blocked?: string;            // reading paused: daily quota or credits ran out
   readStarted?: string;
   readFinished?: string;
   status: 'processing' | 'ready';

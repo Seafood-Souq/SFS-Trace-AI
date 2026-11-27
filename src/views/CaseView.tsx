@@ -6,6 +6,7 @@ import { runChecks } from '../lib/checks';
 import { kdeRows, coverage, kdeCsv, seafoodKdes, KDE_COLUMNS, REQUIRED } from '../lib/kde';
 import { buildReport, exportDocx, download, reviewPayload } from '../lib/report';
 import { getFile } from '../lib/store';
+import { health, type Pace } from '../lib/pipeline';
 import { alnum, dateOnly, fmtDate, fmtN, fmtRange, variants } from '../lib/normalize';
 import { DropZone, Ext, Modal, Sev, size, useToast, copyText, type PickedFile } from '../components/ui';
 import { PdfView } from '../components/PdfView';
@@ -24,6 +25,15 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
   const [docSel, setDocSel] = useState<string | null>(null);
   const [ask, setAsk] = useState<{ to: string; question: string } | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [pace, setPace] = useState<Pace | null>(null);
+  const busy = c.status === 'processing' || running;
+  useEffect(() => {
+    if (!busy) { setPace(null); return; }
+    let on = true;
+    const tick = () => health().then(h => on && setPace(h.pace ?? null));
+    tick(); const i = setInterval(tick, 4000);
+    return () => { on = false; clearInterval(i); };
+  }, [busy]);
   const [toast, showToast] = useToast();
 
   const m = useMemo(() => buildModel(c), [c.docs, c.parts]);
@@ -67,12 +77,15 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
       {(c.status === 'processing' || running || counts.queued > 0 || counts.reading > 0) && (
         <div className="card pad" style={{ marginTop: 12 }}>
           <div className="proc"><span className="spin" /><div className="grow"><b>Reading documents with Gemini</b> <span className="muted small">· {counts.done} done, {counts.reading} reading, {counts.queued} waiting{c.docs.filter(d => d.status === 'skipped' && d.note?.startsWith('Looks like')).length ? `, ${c.docs.filter(d => d.status === 'skipped' && d.note?.startsWith('Looks like')).length} templates/photos not sent` : ''}{counts.failed ? `, ${counts.failed} failed` : ''}. Scans and handwriting take longer. You can look around while it works.</span>
-            <div className="progress" style={{ marginTop: 8 }}><span style={{ width: pct + '%' }} /></div></div>
+            <div className="progress" style={{ marginTop: 8 }}><span style={{ width: pct + '%' }} /></div>
+            {pace && pace.pausedForMs > 0 && <div className="small" style={{ marginTop: 8, color: 'var(--amber)', fontWeight: 600 }}>Gemini asked us to slow down (rate limit). Waiting {Math.ceil(pace.pausedForMs / 1000)}s, then reading {pace.limit} at a time. Nothing is lost; files are retried automatically.</div>}
+            {pace && !pace.pausedForMs && pace.limit < pace.max && <div className="small muted" style={{ marginTop: 8 }}>Reading {pace.limit} at a time (slowed down after a rate limit; speeds up again after 2 quiet minutes).</div>}</div>
             <button className="btn ghost sm" onClick={onStop}>Pause</button></div>
         </div>
       )}
+      {c.blocked && !running && <div className="note red" style={{ marginTop: 12 }}><b>Reading paused.</b> {c.blocked} {counts.queued} document{counts.queued !== 1 ? 's' : ''} still to read. <button className="link" onClick={() => { update(x => ({ ...x, blocked: undefined })); onRetry([]); }}>Resume</button></div>}
       {!running && counts.failed > 0 && <div className="note amber" style={{ marginTop: 12 }}><b>{counts.failed} document{counts.failed > 1 ? 's' : ''} could not be read.</b> <button className="link" onClick={() => onRetry()}>Retry</button> or open Documents to see why.</div>}
-      {!running && counts.queued > 0 && c.status === 'ready' && <div className="note" style={{ marginTop: 12 }}>Reading is paused. <button className="link" onClick={() => onRetry([])}>Resume</button></div>}
+      {!running && !c.blocked && counts.queued > 0 && c.status === 'ready' && <div className="note" style={{ marginTop: 12 }}>Reading is paused. <button className="link" onClick={() => onRetry([])}>Resume</button></div>}
 
       <div className="tabs">
         {([['overview', 'Overview'], ['trace', 'Trace'], ['docs', 'Documents', counts.total], ['data', 'KDEs'], ['checks', 'Checks', crit + maj], ['report', 'Report']] as [Tab, string, number?][]).map(([k, l, n]) => (

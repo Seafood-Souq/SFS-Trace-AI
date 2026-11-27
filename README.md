@@ -22,7 +22,7 @@ Model: the server tries `gemini-3.8-flash`, then 3.7 / 3.6 / 3.5 Flash, `gemini-
 - **Cached instructions.** The fixed instructions go first as the system instruction, so Gemini's implicit cache bills repeat calls for them at the cached rate.
 - **Shorter output.** Repeated log sheets are summarised per lot or per day. Output is capped per document, and quoted email threads are shortened.
 - **Fewer calls.** Duplicates (same file, or another copy with the same name and size), email signature images, empty files and procedure, template or photo files are not sent. Use **Read anyway** to read one. You can also **Skip** a waiting file.
-- **5 documents read at a time.**
+- **Paced calls.** The server sends at most 3 Gemini calls at once (`SFS_MAX_CONCURRENT`). On a rate limit it waits as long as Gemini asks, drops to fewer calls at once, and speeds up again after 2 quiet minutes. Files are retried, not failed. If the daily quota or credits run out, reading pauses with a message and a **Resume** button, and a model whose daily quota is used up is skipped in favour of the next one.
 - **Token meter.** The trace header shows the tokens used, and each document shows its own count, so you can see what is expensive.
 
 ## Run locally

@@ -48,7 +48,7 @@ export default function App() {
   const process = useCallback(async (cid: string) => {
     if (running.current.has(cid)) return;
     const ctrl = new AbortController(); running.current.set(cid, ctrl);
-    update(cid, c => ({ ...c, status: 'processing', readStarted: c.readStarted ?? new Date().toISOString() }));
+    update(cid, c => ({ ...c, status: 'processing', blocked: undefined, readStarted: c.readStarted ?? new Date().toISOString() }));
     const next = () => {
       const c = casesRef.current.find(x => x.id === cid);
       return c?.docs.filter(d => d.status === 'queued').sort((a, b) => readOrder(a) - readOrder(b))[0];
@@ -75,13 +75,28 @@ export default function App() {
             if (g.lot && cur.docs.some(x => x.extraction?.trace_request?.lot_code)) update(cid, x => ({ ...x, lot: x.lot || g.lot!, bbe: x.bbe || g.bbe, direction: x.direction === 'both' && g.direction ? g.direction : x.direction, requestedAt: x.requestedAt || g.requestedAt }));
           }
         } catch (e: any) {
-          patchDoc(cid, d.id, { status: ctrl.signal.aborted ? 'queued' : 'failed', error: String(e?.message ?? e) });
+          const msg = String(e?.message ?? e);
+          if (msg.startsWith('[quota]') || msg.startsWith('[credits]')) {
+            // stop calling Gemini for this trace until the user resumes
+            patchDoc(cid, d.id, { status: 'queued', error: undefined });
+            update(cid, x => ({ ...x, blocked: msg.replace(/^\[\w+\]\s*/, '') }));
+            ctrl.abort();
+            return;
+          }
+          if (msg.startsWith('[rate]') && !ctrl.signal.aborted) {
+            patchDoc(cid, d.id, { status: 'queued', error: undefined, note: 'Waiting: Gemini rate limit, will retry.' });
+            casesRef.current = casesRef.current.map(cc => (cc.id === cid ? { ...cc, docs: cc.docs.map(x => (x.id === d.id ? { ...x, status: 'queued' } : x)) } : cc));
+            await new Promise(r => setTimeout(r, 30000));
+            continue;
+          }
+          patchDoc(cid, d.id, { status: ctrl.signal.aborted ? 'queued' : 'failed', error: msg });
         }
       }
     };
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
     running.current.delete(cid);
     if (ctrl.signal.aborted) { update(cid, c => ({ ...c, status: 'ready' })); return; }
+    if (casesRef.current.find(x => x.id === cid)?.blocked) return;
     // finish: pick the lot if still unknown, learn supplier profiles, run the AI review
     let c = casesRef.current.find(x => x.id === cid)!;
     const g = guessLot(c);

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Extraction, Part } from '../src/lib/types';
 import { sheetPreview } from '../src/lib/sheets';
+import { backOff, paced, rateInfo } from './limiter';
 import { EXTRACTION_SCHEMA, EXTRACTION_SYSTEM, REVIEW_SCHEMA, extractionPrompt, reviewPrompt } from './prompts';
 
 const key = process.env.GEMINI_API_KEY ?? process.env.API_KEY ?? '';
@@ -35,6 +36,7 @@ const LITE = [process.env.GEMINI_MODEL_LITE, 'gemini-3.5-flash-lite', 'gemini-3.
 const THINKING = (process.env.SFS_THINKING ?? 'low').toLowerCase();
 const working: Record<string, string | null> = { main: null, lite: null };
 const noThinking = new Set<string>();   // models that rejected the thinking setting
+const exhausted = new Map<string, number>(); // model -> time its daily quota ran out
 
 export interface Usage { input: number; cached: number; output: number; thinking: number; calls: number }
 const totals: Usage = { input: 0, cached: 0, output: 0, thinking: 0, calls: 0 };
@@ -50,9 +52,14 @@ function isNotFound(e: any) {
 }
 export function friendlyError(e: any): string {
   const s = String(e?.message ?? e);
-  if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED|401|403/i.test(s)) return 'Gemini rejected the API key. Check GEMINI_API_KEY in Secrets.';
-  if (/429|RESOURCE_EXHAUSTED|quota/i.test(s)) return 'Gemini rate limit or quota reached. Wait a minute and retry.';
-  if (/503|UNAVAILABLE|overloaded/i.test(s)) return 'Gemini is busy right now. Retry in a moment.';
+  if (s.startsWith('[quota]') || s.startsWith('[credits]') || s.startsWith('[rate]')) return s;
+  if (/API key not valid|API_KEY_INVALID|401/i.test(s)) return 'Gemini rejected the API key. Check GEMINI_API_KEY in Secrets.';
+  const ri = rateInfo(e);
+  if (ri.kind === 'credits') return '[credits] Gemini says the project is out of credits or billing is not set up. Top up in Google AI Studio → Billing, then press Resume.';
+  if (ri.kind === 'day') return `[quota] Daily Gemini quota used up${ri.quota ? ` (${ri.quota})` : ''}. Reading resumes tomorrow, or raise the quota / switch model in AI Studio.`;
+  if (ri.kind === 'minute') return '[rate] Gemini rate limit: too many requests per minute. The file will be retried automatically.';
+  if (/PERMISSION_DENIED|403/i.test(s)) return 'Gemini refused the request (permission denied). Check the API key and the model access.';
+  if (ri.kind === 'busy') return 'Gemini is busy right now. Retry in a moment.';
   if (/deadline|timeout|ETIMEDOUT/i.test(s)) return 'Gemini took too long on this file. Retry, or split a very long PDF.';
   return s.slice(0, 300);
 }
@@ -68,10 +75,12 @@ async function generate(contents: any[], schema: any, opts: { tier?: 'main' | 'l
   const tier = opts.tier ?? 'main';
   const base = tier === 'lite' ? [...LITE, ...CANDIDATES] : CANDIDATES;
   const w = working[tier];
-  const list = w ? [w, ...base.filter(m => m !== w)] : base;
+  const fresh = (m: string) => !exhausted.has(m) || Date.now() - exhausted.get(m)! > 6 * 3600_000;
+  const list = (w ? [w, ...base.filter(m => m !== w)] : base).filter(fresh);
+  if (!list.length) throw new Error('[quota] Daily Gemini quota used up on every available model. Reading resumes tomorrow, or raise the quota in AI Studio.');
   let lastErr: any;
   for (const model of list) {
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 8; attempt++) {
       try {
         const thinkingConfig = thinkingFor(model);
         const config: Record<string, any> = {
@@ -82,10 +91,7 @@ async function generate(contents: any[], schema: any, opts: { tier?: 'main' | 'l
           ...(thinkingConfig ? { thinkingConfig } : {}),
         };
         if (!model.startsWith('gemini-4-')) config.temperature = 0.1;   // Gemini 4 models take their default
-        const r = await ai.models.generateContent({
-          model, contents,
-          config,
-        });
+        const r = await paced(() => ai.models.generateContent({ model, contents, config }));
         working[tier] = model;
         const u = r.usageMetadata ?? {};
         const usage: Usage = { input: u.promptTokenCount ?? 0, cached: u.cachedContentTokenCount ?? 0, output: u.candidatesTokenCount ?? 0, thinking: u.thoughtsTokenCount ?? 0, calls: 1 };
@@ -101,13 +107,20 @@ async function generate(contents: any[], schema: any, opts: { tier?: 'main' | 'l
         const s = String(e?.message ?? e);
         if (isNotFound(e)) break;               // try the next model
         if (/thinking/i.test(s) && /400|INVALID_ARGUMENT|not supported|unsupported/i.test(s) && !noThinking.has(model)) { noThinking.add(model); attempt--; continue; }
-        if (/429|503|UNAVAILABLE|RESOURCE_EXHAUSTED|overloaded|ECONNRESET|fetch failed/i.test(s) && attempt < 2) {
-          await new Promise(r => setTimeout(r, 4000 * (attempt + 1))); continue;
+        const ri = rateInfo(e);
+        if (ri.kind === 'credits') throw new Error(friendlyError(e));
+        if (ri.kind === 'day') { exhausted.set(model, Date.now()); if (working[tier] === model) working[tier] = null; console.warn('[gemini] daily quota used up on', model, ri.quota ?? ''); break; }
+        if (ri.kind === 'minute' && attempt < 7) {
+          const wait = Math.min(90_000, Math.max(ri.retryMs, 8_000 * 2 ** Math.min(attempt, 3)));
+          console.warn(`[gemini] rate limit on ${model}, pausing ${Math.round(wait / 1000)}s`);
+          backOff(wait); continue;
         }
+        if (ri.kind === 'busy' && attempt < 4) { await new Promise(r => setTimeout(r, Math.max(ri.retryMs, 4000 * (attempt + 1)))); continue; }
         throw e;
       }
     }
   }
+  if (lastErr && rateInfo(lastErr).kind === 'day') throw new Error(friendlyError(lastErr));
   throw lastErr ?? new Error('No Gemini model available');
 }
 
@@ -133,7 +146,7 @@ export function parseJson(text: string): any {
 
 async function fileParts(part: Part, bytes: Uint8Array): Promise<any[]> {
   if ((part.kind === 'pdf' || part.kind === 'image') && bytes.length > INLINE_LIMIT) {
-    const up = await ai!.files.upload({ file: new Blob([bytes as Uint8Array<ArrayBuffer>], { type: part.mime }), config: { mimeType: part.mime, displayName: part.name.slice(0, 100) } });
+    const up = await paced(() => ai!.files.upload({ file: new Blob([bytes as Uint8Array<ArrayBuffer>], { type: part.mime }), config: { mimeType: part.mime, displayName: part.name.slice(0, 100) } }));
     let f = up;
     for (let i = 0; i < 90 && f.state === 'PROCESSING'; i++) { await new Promise(r => setTimeout(r, 2000)); f = await ai!.files.get({ name: up.name! }); }
     if (f.state === 'FAILED') throw new Error('Gemini could not process this file');

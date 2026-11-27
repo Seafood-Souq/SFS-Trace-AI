@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { ingest, store } from './server/ingest';
 import { aiStatus, extractPart, friendlyError, review, usageTotals } from './server/gemini';
+import { limiterStatus } from './server/limiter';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 3000);
@@ -27,7 +28,7 @@ function runJob(fn: () => Promise<{ result: any; model?: string; usage?: any }>)
 }
 setInterval(() => { const cut = Date.now() - 60 * 60 * 1000; for (const [k, j] of jobs) if (j.started < cut) jobs.delete(k); }, 10 * 60 * 1000).unref();
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, ai: aiStatus(), usage: usageTotals() }));
+app.get('/api/health', (_req, res) => res.json({ ok: true, ai: aiStatus(), usage: usageTotals(), pace: limiterStatus() }));
 
 // Upload one file (raw bytes). Returns the file and everything unpacked from it.
 app.post('/api/upload', express.raw({ type: () => true, limit: '300mb' }), async (req, res) => {
