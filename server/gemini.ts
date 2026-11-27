@@ -7,11 +7,27 @@ import { sheetPreview } from '../src/lib/sheets';
 import { EXTRACTION_SCHEMA, EXTRACTION_SYSTEM, REVIEW_SCHEMA, extractionPrompt, reviewPrompt } from './prompts';
 
 const key = process.env.GEMINI_API_KEY ?? process.env.API_KEY ?? '';
-const ai = key ? new GoogleGenAI({ apiKey: key }) : null;
+const ai = key
+  ? new GoogleGenAI({
+      apiKey: key,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    })
+  : null;
 const MOCK_DIR = process.env.SFS_MOCK_DIR ?? '';
 
 // Tried in order until one exists for this key. Set GEMINI_MODEL to force one.
-const CANDIDATES = [process.env.GEMINI_MODEL, 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash'].filter(Boolean) as string[];
+// Main model (scans, handwriting, photos), as set by AI Studio. GEMINI_MODEL forces one.
+const CANDIDATES = [
+  process.env.GEMINI_MODEL,
+  'gemini-4-hydrogen',
+  'gemini-3.1-flash-lite',
+  'gemini-3-flash-preview',
+  'gemini-2.5-flash',
+].filter(Boolean) as string[];
 // Cheaper, faster model for typed documents (emails, Word, spreadsheets, text PDFs). GEMINI_MODEL_LITE to force one;
 // set it to the main model name to switch the cheap tier off.
 const LITE = [process.env.GEMINI_MODEL_LITE, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite'].filter(Boolean) as string[];
@@ -58,13 +74,17 @@ async function generate(contents: any[], schema: any, opts: { tier?: 'main' | 'l
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const thinkingConfig = thinkingFor(model);
+        const config: Record<string, any> = {
+          ...(opts.system ? { systemInstruction: opts.system } : {}),
+          responseMimeType: 'application/json',
+          responseJsonSchema: schema,
+          maxOutputTokens: opts.maxOut ?? 16384,
+          ...(thinkingConfig ? { thinkingConfig } : {}),
+        };
+        if (!model.startsWith('gemini-4-')) config.temperature = 0.1;   // Gemini 4 models take their default
         const r = await ai.models.generateContent({
           model, contents,
-          config: {
-            ...(opts.system ? { systemInstruction: opts.system } : {}),
-            responseMimeType: 'application/json', responseJsonSchema: schema, maxOutputTokens: opts.maxOut ?? 16384, temperature: 0.1,
-            ...(thinkingConfig ? { thinkingConfig } : {}),
-          },
+          config,
         });
         working[tier] = model;
         const u = r.usageMetadata ?? {};
