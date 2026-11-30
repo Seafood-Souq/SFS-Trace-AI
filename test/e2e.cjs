@@ -38,11 +38,12 @@ const walk = d => fs.readdirSync(d).flatMap(f => { const p = path.join(d, f); re
   // fill a gap on an existing row, then add an event nobody sent a document for
   const kr = await page.$$('table.kdet tr.click');
   if (kr[0]) { await kr[0].click(); await shot('09b-kde-edit'); const [cx] = await page.$$('xpath/.//div[contains(@class,"sheet")]//button[.="Cancel"]'); await cx.click(); }
-  const adds = await page.$$('xpath/.//div[contains(@class,"ctehead")][.//b[.="Delivery"]]//button');
+  let adds = await page.$$('xpath/.//div[contains(@class,"ctehead")][.//b[.="Delivery"]]//button');
+  if (!adds.length) adds = (await page.$$('xpath/.//div[contains(@class,"ctehead")][.//b[.="Receiving"]]//button')).slice(-1);   // GDST layout
   if (adds[0]) {
     await adds[0].click();
-    const fill = async (label, v) => { const [i] = await page.$$(`xpath/.//div[contains(@class,"sheet")]//div[contains(@class,"field")][label[starts-with(., "${label}")]]/input`); await i.click({ clickCount: 3 }); await i.type(v); };
-    await fill('Quantity', '479'); await fill('Unit', 'cases'); await fill('Location', 'Co-op Andover'); await fill('Date', '27/08/2026');
+    const fill = async (labels, v) => { for (const label of [].concat(labels)) { const [i] = await page.$$(`xpath/.//div[contains(@class,"sheet")]//div[contains(@class,"field")][label[starts-with(., "${label}")]]/input`); if (i) { await i.click({ clickCount: 3 }); await i.type(v); return; } } throw new Error('no field ' + labels); };
+    await fill(['Quantity', 'Weight or quantity'], '479'); await fill(['Unit', 'Unit of measure'], 'cases'); await fill(['Location', 'Receiving location'], 'Co-op Andover'); await fill(['Date', 'Receive date'], '27/08/2026');
     await fill('Reference document', 'POD 55120'); await fill('Sales / customer order', 'SE186032');
     await shot('09c-kde-add');
     const [sv] = await page.$$('xpath/.//div[contains(@class,"sheet")]//button[.="Save"]'); await sv.click();

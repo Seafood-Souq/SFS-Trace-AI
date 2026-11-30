@@ -33,7 +33,7 @@ export const EXTRACTION_SCHEMA = obj({
     lots: arr(qty), input_lots: arr(qty), quantity: N(), uom: S(), container: S(), seal: S(), vessel: S(), refs: arr(ref), page: I, evidence: S(),
   }, ['type'])),
   mass_balance: arr(obj({ lot: S(), uom: S(), produced: N(), discarded: N(), samples: N(), in_stock: N(), shipped: N(), other: arr(obj({ label: S(), quantity: N() }, ['label', 'quantity'])), note: S() })),
-  kdes: arr(obj({ name: S(), value: S(), page: I }, ['name', 'value']), 'Other key data elements: species, catch area, gear, fishing vessel, flag, farm, catch certificate no., temperatures that matter, certifications'),
+  kdes: arr(obj({ name: S(), value: S(), page: I }, ['name', 'value']), 'Other key data elements. For seafood use the GDST names: Species, Product Form, Vessel Name, Vessel Registration, Unique Vessel ID (IMO), Vessel Flag, Catch Area, Gear Type, Production Method, Dates of Capture, Vessel Trip Dates, Fishing Authorization, Harvest Certification, Chain of Custody Certification, Landing Authorization, Transshipment Vessel, Human Welfare Policy, Farming Method, License. Also catch certificate no., temperatures that matter, certifications'),
   trace_request: obj({ lot_code: S(), best_before: S(), product: S(), direction: { type: 'string', enum: ['forward', 'backward', 'both'] }, requested_at: S('ISO date-time'), deadline: S(), requester: S(), customer: S(), scenario: S() }),
   report_claims: arr(obj({ field: S(), value: S() }, ['field', 'value']), 'Only for a trace summary report: every statement it makes (dates, quantities, stock, lot, vessel, conclusion)'),
   lot_code_notes: S('How this issuer builds lot codes, if the document shows it (e.g. "MJC3CM 0102U: 0102 = day 01 month 02")'),
@@ -59,6 +59,7 @@ Rules:
 - lots: every lot/batch code with what you know about it (product, production date, best-before, quantity). Raw-material, ingredient and packaging lots count too.
 - units: pallets / handling units individually when the document lists them (ID, SSCC, lots on it, quantity, best-before). If a pallet holds more than one lot, or its label shows a different lot from what is on it, list all lots, set label_lot and explain in note.
 - events: one per traceability step the document records (catch/harvest, landing, raw material receipt, transformation/production with input_lots, packing/labelling, shipping, warehouse receipt, warehouse dispatch/sale, delivery, disposal, sampling), with total quantity, date, place, parties, container/seal/vessel and refs. A packing list = "ship"; a goods receipt note = "receive"; a POD/delivery note = "deliver"; a production report = "transform" (inputs = raw lots, output = finished lot).
+- Seafood: put species (common + scientific name), catch area (FAO area / EEZ), gear, vessel registration / IMO / flag, licences and certificate codes (e.g. MSC-C-51680) in kdes with the GDST names, from whichever document states them.
 - vessel: for harvest/landing the fishing vessel; for ship events the cargo ship. Never mix them.
 - mass_balance: when the document reconciles quantities (produced, discarded, samples, stock, shipped).
 - trace_request: only when the document (usually an email) asks for a trace or mock recall: lot, best-before, product, when it was asked and by when.

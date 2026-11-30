@@ -58,6 +58,10 @@ Production: `npm run build && npm start`.
 - `src/views/*`: the screens. Traces, profiles and file copies are kept in the browser (localStorage + IndexedDB).
 
 ## Testing without a key
+## KDE standard by commodity
+
+The KDEs tab picks the standard from what the documents contain. Seafood (catch certificates, landing records, species, vessels, catch areas, or a fish/shellfish product) uses **GDST 1.2**. Wild-caught seafood gets the Fishing, Transshipment, Landing, Processing, Shipping and Receiving events. Farmed seafood gets Feed mill, Hatchery, Farm harvest, Processing, Shipping and Receiving. Each event shows the GDST Basic Universal List KDEs: species, product form, vessel name / registration / IMO / flag, catch area, gear, production method, fishing / landing / transshipment authorization, harvest and chain-of-custody certification, human welfare policy, and so on. Everything else uses **FSMA 204**. The choice can be overridden on the tab. Values that describe the catch or the product (species, catch area, gear…) may come from another linked document and are shown in italics. Certification KDEs count as required only when the product is sold as certified. The CSV export, the report's "Key data elements" section and a coverage check all follow the same standard. Gemini is asked to name seafood KDEs with the GDST names.
+
 ## Timeline, claims and QA
 
 The **Timeline** tab rebuilds the sequence of events from the dates in the documents: the product's journey (source, production, dispatch, transit, warehouse, customer) and the trace exercise itself (request, reply emails, the dates a submitted report gives). It flags steps out of order, documents dated before the event they record, report dates that come before the request, and replies after the deadline, and shows durations (time at sea, time in the warehouse, request to last reply against a 4-hour target). The report's "Timeline of events" is filled from it.

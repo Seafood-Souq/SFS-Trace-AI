@@ -9,7 +9,7 @@ const CLAIMS: [string, RegExp][] = [
   ['Free range', /free[\s-]range/i], ['Halal', /\bhalal\b/i], ['Kosher', /\bkosher\b/i], ['Gluten free', /gluten[\s-]free/i], ['Non-GMO', /non[\s-]?gmo/i],
 ];
 // documents or values that can back each claim
-const CERT_CODE = /\b(MSC|ASC)-C-\d{3,}\b|\b(BAP|RSPO|FLO|GGN)[\s:#-]*\d{4,}\b|organic[^.]{0,40}(cert|code)[^.]{0,20}\d|\bEU-ORG-\d+|\b[A-Z]{2}-(BIO|ÖKO|ORG)-\d{2,3}\b/i;
+export const CERT_CODE = /\b(MSC|ASC)-C-\d{3,}\b|\b(BAP|RSPO|FLO|GGN)[\s:#-]*\d{4,}\b|organic[^.]{0,40}(cert|code)[^.]{0,20}\d|\bEU-ORG-\d+|\b[A-Z]{2}-(BIO|ÖKO|ORG)-\d{2,3}\b/i;
 
 export interface ClaimCheck { claim: string; where: string[]; certs: { value: string; doc: string }[]; source: string[]; verdict: 'supported' | 'partly' | 'not_verified'; note: string }
 

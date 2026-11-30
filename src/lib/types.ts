@@ -223,6 +223,8 @@ export interface Rec {
   sheetRow?: string;           // "Tab!12" for sheet rows
   lotSource?: string;
   user?: { by?: string; at: string; fields: (keyof KdeEntry)[]; added?: boolean };   // values typed by the user
+  cte?: string;                 // event type chosen by the user (e.g. Transshipment)
+  xk?: Record<string, string>;  // standard-specific KDEs typed by the user
 }
 
 /** KDE values typed by the user: corrections to a record read from a document, or a whole event nobody sent. */
@@ -230,8 +232,9 @@ export interface KdeEntry {
   lot?: string; product?: string; quantity?: string; unit?: string; location?: string; counterparty?: string; date?: string;
   reference?: string; lotSource?: string; container?: string; seal?: string; pallet?: string; sscc?: string; po?: string; so?: string;
   grn?: string; delivery_note?: string; vessel?: string; note?: string;
+  [std: `x:${string}`]: string | undefined;   // standard-specific KDEs (GDST: species, catch area, gear…)
 }
-export interface UserEvent { id: string; stage: Stage; values: KdeEntry; by?: string; at: string }
+export interface UserEvent { id: string; stage: Stage; cte?: string; values: KdeEntry; by?: string; at: string }
 
 export interface Doc {
   id: string;                  // = part id
@@ -302,6 +305,7 @@ export interface CaseMeta {
   findingStates?: Record<string, FindingState>;
   kdeEdits?: Record<string, KdeEntry & { by?: string; at: string }>;   // record id -> corrected values
   userEvents?: UserEvent[];
+  standard?: 'auto' | 'fsma' | 'gdst_wild' | 'gdst_farm';   // KDE standard; auto = by commodity
   blocked?: string;            // reading paused: daily quota or credits ran out
   readStarted?: string;
   readFinished?: string;

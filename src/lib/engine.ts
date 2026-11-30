@@ -223,6 +223,7 @@ export function applyEntry(r: Rec, e: KdeEntry, meta: { by?: string; at: string;
   const d = v('date'); if (d) r.date = isoDate(d) ?? d;
   r.lotSource = v('lotSource') ?? r.lotSource;
   r.vessel = v('vessel') ?? r.vessel;
+  for (const k of Object.keys(e) as (keyof KdeEntry)[]) if (k.startsWith('x:')) { const val = has(k); if (val) r.xk = { ...(r.xk ?? {}), [k]: val }; }
   const note = v('note'); if (note) r.note = [r.note, note].filter(Boolean).join(' · ');
   for (const [k, kind] of Object.entries(ENTRY_KIND) as [keyof KdeEntry, RefKind][]) {
     const val = has(k);
@@ -268,7 +269,7 @@ export function buildModel(c: CaseMeta): Model {
     docs.set(USER_DOC, { id: USER_DOC, name: 'Entered by you', partKind: 'text', status: 'done', size: 0, mime: 'text/plain',
       extraction: { doc_type: 'other', title: 'Entered by you', issuer: c.completedBy, readable: 'yes', summary: 'Key data elements typed in SFS Trace.' } });
     for (const u of c.userEvents) {
-      const r: Rec = { id: 'user:' + u.id, docId: USER_DOC, src: 'event', stage: u.stage, event: EVENT_OF[u.stage], lots: [], ids: [] };
+      const r: Rec = { id: 'user:' + u.id, docId: USER_DOC, src: 'event', stage: u.stage, event: EVENT_OF[u.stage], cte: u.cte, lots: [], ids: [] };
       applyEntry(r, u.values, { by: u.by, at: u.at, added: true });
       recs.push(r);
     }

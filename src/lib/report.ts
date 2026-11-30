@@ -5,6 +5,8 @@ import type { Model, Trace } from './engine';
 import { dateOnly, fmtDate, fmtN, fmtRange, lotMatches } from './normalize';
 import { claimChecks, claimText, qaRecords, qaText } from './evidence';
 import { buildTimeline, timelineText } from './timeline';
+import { stdFor } from './standards';
+import { kdeSummary } from './kde';
 
 export interface ReportField { key: string; label: string; value: string; long?: boolean }
 
@@ -65,6 +67,7 @@ export function buildReport(c: CaseMeta, m: Model, t: Trace, findings: Finding[]
     { key: 'chain', label: 'Chain (from the documents)', value: chain, long: true },
     { key: 'spec', label: 'Product spec reviewed (file location)', value: '' },
     { key: 'claim', label: 'Product claim, and verified through the trace?', value: claimText(claimChecks(m, t)), long: true },
+    (() => { const sd = stdFor(c, m, t); return { key: 'kdes', label: `Key data elements (${sd.name})`, value: kdeSummary(m, t, sd).text, long: true }; })(),
     { key: 'qa', label: 'QA and safety records reviewed', value: qaText(qaRecords(m, t)), long: true },
     { key: 'summary', label: 'Summary of traceability and points for improvement', value: summary, long: true },
     { key: 'result', label: 'Successful trace', value: ok ? 'Yes' : 'No – see points above' },

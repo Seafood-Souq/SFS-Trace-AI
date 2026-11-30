@@ -3,7 +3,8 @@ import type { CaseMeta, Doc, Finding, Part, Stage } from '../lib/types';
 import { STAGE_LABEL, STAGE_ORDER } from '../lib/types';
 import { buildModel, runTrace, cleanAliases, USER_DOC, type Model, type Trace, type Shipment } from '../lib/engine';
 import { runChecks } from '../lib/checks';
-import { kdeRows, coverage, kdeCsv, seafoodKdes, KDE_COLUMNS, REQUIRED, cteOf, type KdeRow } from '../lib/kde';
+import { kdeRows, kdeCsv, missingOf, type KdeRow } from '../lib/kde';
+import { stdFor } from '../lib/standards';
 import { buildReport, exportDocx, download, reviewPayload } from '../lib/report';
 import { getFile } from '../lib/store';
 import { health, type Pace } from '../lib/pipeline';
@@ -41,6 +42,7 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
 
   const m = useMemo(() => buildModel(c), [c.docs, c.parts, c.kdeEdits, c.userEvents, c.completedBy]);
   const t = useMemo(() => (c.lot ? runTrace(m, c.lot, [...c.aliases, ...cleanAliases(m, c.aiReview?.lot_aliases ?? [])]) : null), [m, c.lot, c.aliases, c.aiReview?.lot_aliases]);
+  const std = useMemo(() => stdFor(c, m, t ?? undefined), [m, t, c.standard]);
   const findings = useMemo(() => (t ? runChecks(c, m, t) : []), [m, t, c.docs]);
   const aiFindings: Finding[] = useMemo(() => aiFindingsFor(c.aiReview, findings, m).list, [c.aiReview, findings, m]);
   const allF = [...findings, ...aiFindings];
@@ -124,7 +126,7 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
       {tab === 'timeline' && t && <TimelineTab c={c} m={m} t={t} openDoc={openDoc} />}
       {tab === 'trace' && t && <TraceTab m={m} t={t} openDoc={openDoc} c={c} />}
       {tab === 'docs' && <DocsTab c={c} m={m} t={t} sel={docSel} setSel={setDocSel} onRetry={onRetry} onSkip={onSkip} onAddFiles={onAddFiles} />}
-      {tab === 'data' && t && <KdesTab key={kdeInit?.n ?? 0} initial={kdeInit} m={m} t={t} c={c} update={update} openDoc={openDoc} showToast={showToast} />}
+      {tab === 'data' && t && <KdesTab key={(kdeInit?.n ?? 0) + std.id} initial={kdeInit} m={m} t={t} c={c} std={std} update={update} openDoc={openDoc} showToast={showToast} />}
       {tab === 'checks' && t && <ChecksTab findings={findings} c={c} m={m} onReview={onReview} focus={focus} act={{ onAsk: setAsk, onAddInfo: addInfo, setState, openDoc }} />}
       {tab === 'report' && t && <ReportTab c={c} m={m} t={t} findings={findings} update={update} showToast={showToast} />}
       {tab !== 'docs' && !t && c.lot === '' && null}
@@ -215,11 +217,11 @@ function StageEvents({ rows, recs, m, t, openDoc }: { rows: KdeRow[]; recs: stri
             <thead><tr><th>Date</th><th>Lot</th><th className="num">Qty</th><th>Where → to / from</th><th>Keys</th><th>Document</th></tr></thead>
             <tbody>{shown.map(r => (
               <tr key={r.recId}>
-                <td className="small">{fmtDate(r.values.Date)}</td>
-                <td className="small mono">{r.values['Traceability lot code'] || <span className="muted">not recorded</span>}</td>
-                <td className="num">{r.values.Quantity} <span className="muted small">{r.values.Unit}</span></td>
-                <td className="small">{r.values.Location}{r.values['Ship-from / ship-to'] ? ' → ' + r.values['Ship-from / ship-to'] : ''}</td>
-                <td className="small muted">{[r.values['Reference document'], ...Object.entries(r.extra).map(([k, v]) => `${k} ${v}`)].filter(Boolean).join(' · ')}</td>
+                <td className="small">{fmtDate(r.values.date)}</td>
+                <td className="small mono">{r.values.lot || <span className="muted">not recorded</span>}</td>
+                <td className="num">{r.values.quantity} <span className="muted small">{r.values.unit}</span></td>
+                <td className="small">{r.values.location}{r.values.counterparty ? ' → ' + r.values.counterparty : ''}</td>
+                <td className="small muted">{[r.values.reference, ...Object.entries(r.extra).map(([k, v]) => `${k} ${v}`)].filter(Boolean).join(' · ')}</td>
                 <td className="small">{r.docId === USER_DOC ? <span className="tag blue">added by you</span> : <button className="link" onClick={() => openDoc(r.docId)}>{docName(r.docId).slice(0, 40)}</button>}</td>
               </tr>
             ))}</tbody>
@@ -240,9 +242,10 @@ const LEVEL_TEXT: Record<string, string> = {
 function StagePanel({ st, c, m, t, openDoc, goKdes, onClose }: { st: Stage; c: CaseMeta; m: Model; t: Trace; openDoc: (id: string) => void; goKdes: (st: Stage, add: boolean) => void; onClose: () => void }) {
   const s = t.stages.find(x => x.stage === st && x.recs.length);
   const ships = t.shipments.filter(x => x.stages[st]);
-  const cte = cteOf(st);
-  const rows = useMemo(() => kdeRows(m, t).filter(r => r.stage === st), [m, t, st]);
-  const gaps = rows.reduce((a, r) => a + REQUIRED[r.cte].filter(k => !(r.values[k] ?? '').trim()).length, 0);
+  const std = useMemo(() => stdFor(c, m, t), [m, t, c.standard]);
+  const cte = std.cteOfStage(st);
+  const rows = useMemo(() => kdeRows(m, t, std).filter(r => r.stage === st), [m, t, st, std]);
+  const gaps = rows.reduce((a, r) => a + missingOf(r, std).length, 0);
   const docName = (d: string) => m.docs.get(d)?.extraction?.title ?? m.docs.get(d)?.name ?? d;
   return (
     <div className="stagepanel">
@@ -615,7 +618,7 @@ function ReportTab({ c, m, t, findings, update, showToast }: { c: CaseMeta; m: M
         <div className="sub">Filled in from the documents. Edit anything before exporting; your edits are kept.</div>
         <div className="row">
           {c.reportEdits && Object.keys(c.reportEdits).length > 0 && <button className="link" onClick={() => update(x => ({ ...x, reportEdits: {} }))}>Reset to document values</button>}
-          <button className="btn ghost sm" onClick={() => download(`${alnum(c.name)}_KDEs.csv`, '﻿' + kdeCsv(kdeRows(m, t)), 'text/csv')}>KDE spreadsheet (.csv)</button>
+          <button className="btn ghost sm" onClick={() => { const sd = stdFor(c, m, t); download(`${alnum(c.name)}_KDEs.csv`, '\ufeff' + kdeCsv(kdeRows(m, t, sd), sd), 'text/csv'); }}>KDE spreadsheet (.csv)</button>
           <button className="btn sm" onClick={async () => { const b = await exportDocx(`${c.name} · lot ${c.lot}`, fields, findings, c.aiReview); download(`Traceability summary report – ${c.lot.replace(/[^\w-]+/g, '_')}.docx`, b); showToast('Report downloaded'); }}>Download report (.docx)</button>
         </div>
       </div>
