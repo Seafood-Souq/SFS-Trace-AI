@@ -220,3 +220,10 @@ table.kdet td.gap{background:var(--amber-bg);color:var(--amber);font-weight:700}
 table.kdet td.mine{color:var(--blue-d);font-weight:700}
 table.kdet tr.click:hover td.gap{background:#FCEFD2}
 table.kdet td{max-width:220px}
+
+/* clickable chain */
+button.stage{text-align:left;font-family:inherit;color:inherit;cursor:pointer;transition:box-shadow .12s,transform .12s}
+button.stage:hover{box-shadow:0 4px 14px rgba(20,40,58,.10);transform:translateY(-1px)}
+.stage.sel{box-shadow:0 0 0 3px var(--blue) !important}
+.stage .more{font-size:11px;font-weight:700;color:var(--blue-d);margin-top:auto;padding-top:4px}
+.stagepanel{margin-top:14px;border:1px solid var(--blue-border);background:#FBFDFF;border-radius:12px;padding:14px 16px}

@@ -4,7 +4,7 @@ import type { CaseMeta, KdeEntry, Stage } from '../lib/types';
 import { STAGE_LABEL } from '../lib/types';
 import type { Model, Trace } from '../lib/engine';
 import { USER_DOC } from '../lib/engine';
-import { kdeRows, coverage, kdeCsv, seafoodKdes, KDE_COLUMNS, REQUIRED, COL_KEY, CTE_LIST, STAGES_FOR, type Cte, type KdeCol, type KdeRow } from '../lib/kde';
+import { kdeRows, coverage, kdeCsv, seafoodKdes, KDE_COLUMNS, REQUIRED, COL_KEY, CTE_LIST, STAGES_FOR, cteOf, type Cte, type KdeCol, type KdeRow } from '../lib/kde';
 import { download } from '../lib/report';
 import { alnum, fmtDate } from '../lib/normalize';
 import { Modal } from '../components/ui';
@@ -22,13 +22,14 @@ const KDE_HINT: Partial<Record<KdeCol, string>> = {
   'Reference document': 'e.g. GRN 81234, BOL MEDU…', 'Lot code source': 'who assigned the lot code',
 };
 
-export function KdesTab({ m, t, c, update, openDoc, showToast }: { m: Model; t: Trace; c: CaseMeta; update: (fn: (c: CaseMeta) => CaseMeta) => void; openDoc: (id: string) => void; showToast: (s: string) => void }) {
+export function KdesTab({ m, t, c, update, openDoc, showToast, initial }: { m: Model; t: Trace; c: CaseMeta; update: (fn: (c: CaseMeta) => CaseMeta) => void; openDoc: (id: string) => void; showToast: (s: string) => void; initial?: { stage: Stage; add: boolean } }) {
+  const initCte = initial ? cteOf(initial.stage) : undefined;
   const rows = useMemo(() => kdeRows(m, t), [m, t]);
   const cov = coverage(rows.filter(r => r.linked));
   const sea = useMemo(() => seafoodKdes(m, t), [m, t]);
-  const [only, setOnly] = useState<Cte | 'all'>('all');
+  const [only, setOnly] = useState<Cte | 'all'>(initCte ?? 'all');
   const [gaps, setGaps] = useState(false);
-  const [form, setForm] = useState<Form | null>(null);
+  const [form, setForm] = useState<Form | null>(initCte && initial?.add ? { mode: 'add', cte: initCte, stage: initial.stage } : null);
   const [full, setFull] = useState<Record<string, boolean>>({});
   const missing = (r: KdeRow) => REQUIRED[r.cte].filter(k => !(r.values[k] ?? '').trim());
   const ctes = CTE_LIST.filter(k => only === 'all' || k === only);
@@ -116,7 +117,7 @@ function KdeForm({ form, c, m, onClose, onSave, onReset, openDoc }: {
   const row = form.mode === 'edit' ? form.row : undefined;
   const cte = row ? row.cte : (form as any).cte as Cte;
   const isUser = !row || row.docId === USER_DOC;
-  const [stage, setStage] = useState<Stage>(row?.stage ?? STAGES_FOR[cte][0]);
+  const [stage, setStage] = useState<Stage>(row?.stage ?? (form as any).stage ?? STAGES_FOR[cte][0]);
   const [e, setE] = useState<KdeEntry>(() => row ? { ...row.entry } : { lot: c.lot, product: '', ...(form as any).entry });
   const set = (k: keyof KdeEntry, v: string) => setE(x => ({ ...x, [k]: v }));
   const docTitle = row && row.docId !== USER_DOC ? (m.docs.get(row.docId)?.extraction?.title ?? m.docs.get(row.docId)?.name) : undefined;

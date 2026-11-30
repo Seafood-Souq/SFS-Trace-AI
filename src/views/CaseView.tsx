@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { CaseMeta, Doc, Finding, Part, Stage } from '../lib/types';
 import { STAGE_LABEL, STAGE_ORDER } from '../lib/types';
-import { buildModel, runTrace, type Model, type Trace, type Shipment } from '../lib/engine';
+import { buildModel, runTrace, cleanAliases, USER_DOC, type Model, type Trace, type Shipment } from '../lib/engine';
 import { runChecks } from '../lib/checks';
-import { kdeRows, coverage, kdeCsv, seafoodKdes, KDE_COLUMNS, REQUIRED } from '../lib/kde';
+import { kdeRows, coverage, kdeCsv, seafoodKdes, KDE_COLUMNS, REQUIRED, cteOf, type KdeRow } from '../lib/kde';
 import { buildReport, exportDocx, download, reviewPayload } from '../lib/report';
 import { getFile } from '../lib/store';
 import { health, type Pace } from '../lib/pipeline';
@@ -39,12 +39,13 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
   const [toast, showToast] = useToast();
 
   const m = useMemo(() => buildModel(c), [c.docs, c.parts, c.kdeEdits, c.userEvents, c.completedBy]);
-  const t = useMemo(() => (c.lot ? runTrace(m, c.lot, [...c.aliases, ...(c.aiReview?.lot_aliases ?? [])]) : null), [m, c.lot, c.aliases, c.aiReview?.lot_aliases]);
+  const t = useMemo(() => (c.lot ? runTrace(m, c.lot, [...c.aliases, ...cleanAliases(m, c.aiReview?.lot_aliases ?? [])]) : null), [m, c.lot, c.aliases, c.aiReview?.lot_aliases]);
   const findings = useMemo(() => (t ? runChecks(c, m, t) : []), [m, t, c.docs]);
   const aiFindings: Finding[] = useMemo(() => aiFindingsFor(c.aiReview, findings, m).list, [c.aiReview, findings, m]);
   const allF = [...findings, ...aiFindings];
   const states = c.findingStates ?? {};
   const [focus, setFocus] = useState<string | undefined>();
+  const [kdeInit, setKdeInit] = useState<{ stage: Stage; add: boolean; n: number } | undefined>();
 
   const counts = { total: c.docs.filter(d => d.status !== 'skipped').length, done: c.docs.filter(d => d.status === 'done').length, reading: c.docs.filter(d => d.status === 'reading').length, queued: c.docs.filter(d => d.status === 'queued').length, failed: c.docs.filter(d => d.status === 'failed').length };
   const pct = counts.total ? Math.round(((counts.done + c.docs.filter(d => ['failed', 'empty', 'unsupported'].includes(d.status)).length) / counts.total) * 100) : 0;
@@ -118,10 +119,10 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
 
       {!c.lot && tab !== 'docs' && <div className="note amber" style={{ marginBottom: 16 }}>{counts.done ? 'No lot code found yet. Type the lot to trace in the box above.' : 'The lot to trace will be picked up from the request email or the documents once they are read, or type it above.'}</div>}
 
-      {tab === 'overview' && t && <Overview c={c} m={m} t={t} findings={allF} openDoc={openDoc} goChecks={(k?: string) => { setFocus(k); setTab('checks'); window.scrollTo({ top: 0 }); }} onReview={onReview} />}
+      {tab === 'overview' && t && <Overview c={c} m={m} t={t} findings={allF} openDoc={openDoc} goChecks={(k?: string) => { setFocus(k); setTab('checks'); window.scrollTo({ top: 0 }); }} goKdes={(st, add) => { setKdeInit({ stage: st, add, n: Date.now() }); setTab('data'); window.scrollTo({ top: 0 }); }} onReview={onReview} />}
       {tab === 'trace' && t && <TraceTab m={m} t={t} openDoc={openDoc} c={c} />}
       {tab === 'docs' && <DocsTab c={c} m={m} t={t} sel={docSel} setSel={setDocSel} onRetry={onRetry} onSkip={onSkip} onAddFiles={onAddFiles} />}
-      {tab === 'data' && t && <KdesTab m={m} t={t} c={c} update={update} openDoc={openDoc} showToast={showToast} />}
+      {tab === 'data' && t && <KdesTab key={kdeInit?.n ?? 0} initial={kdeInit} m={m} t={t} c={c} update={update} openDoc={openDoc} showToast={showToast} />}
       {tab === 'checks' && t && <ChecksTab findings={findings} c={c} m={m} onReview={onReview} focus={focus} act={{ onAsk: setAsk, onAddInfo: addInfo, setState, openDoc }} />}
       {tab === 'report' && t && <ReportTab c={c} m={m} t={t} findings={findings} update={update} showToast={showToast} />}
       {tab !== 'docs' && !t && c.lot === '' && null}
@@ -151,24 +152,44 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
 /* Overview                                                            */
 /* ================================================================== */
 
-function Chain({ t }: { t: Trace }) {
-  const st = t.stages.filter(s => s.recs.length);
-  if (!st.length) return <div className="sub">No stage of the chain links to this lot yet.</div>;
+const CORE_DOWN: Stage[] = ['production', 'factory_dispatch', 'warehouse_receipt', 'warehouse_dispatch', 'customer_delivery'];
+const CORE_UP: Stage[] = ['source', 'raw_receipt'];
+
+function Chain({ t, dir, sel, onSel }: { t: Trace; dir: CaseMeta['direction']; sel?: Stage; onSel: (s?: Stage) => void }) {
+  const present = t.stages.filter(s => s.recs.length);
+  if (!present.length) return <div className="sub">No stage of the chain links to this lot yet.</div>;
+  // steps a complete trace should have but no document covers: shown dashed, click to add one
+  const want = [...(dir !== 'forward' ? CORE_UP : []), ...(dir !== 'backward' ? CORE_DOWN : [])];
+  const missing = want.filter(st => !present.some(p => p.stage === st) && !(st === 'raw_receipt' && present.some(p => p.stage === 'source')));
+  const all = [...present.map(p => ({ st: p.stage, p })), ...missing.map(st => ({ st, p: undefined }))].sort((a, b) => STAGE_ORDER.indexOf(a.st) - STAGE_ORDER.indexOf(b.st));
   return (
     <div className="chain">
-      {st.map((s, i) => {
+      {all.map(({ st, p: s }, i) => {
+        const on = sel === st;
+        if (!s) return (
+          <React.Fragment key={st}>
+            {i > 0 && <div className="arrow">→</div>}
+            <button className={'stage none click' + (on ? ' sel' : '')} onClick={() => onSel(on ? undefined : st)} title="No document covers this step. Click to add it.">
+              <div className="lvl" style={{ color: 'var(--muted)' }}>Missing</div>
+              <div className="nm">{STAGE_LABEL[st]}</div>
+              <div className="d">No document covers this step</div>
+              <div className="d" style={{ color: 'var(--blue-d)', fontWeight: 700 }}>+ Add</div>
+            </button>
+          </React.Fragment>
+        );
         const q = s.lotQty ?? s.qty, u = s.lotQty !== undefined ? s.lotUom : s.uom;
         return (
-          <React.Fragment key={s.stage}>
+          <React.Fragment key={st}>
             {i > 0 && <div className="arrow">→</div>}
-            <div className={`stage ${s.level ?? 'none'}${t.breakAt === s.stage ? ' break' : ''}`}>
+            <button className={`stage click ${s.level ?? 'none'}${t.breakAt === st ? ' break' : ''}${on ? ' sel' : ''}`} onClick={() => onSel(on ? undefined : st)}>
               <div className="lvl">{s.level === 'lot' ? 'Lot level' : s.level === 'shipment' ? 'Container level' : s.level === 'upstream' ? 'Source' : '—'}</div>
-              <div className="nm">{STAGE_LABEL[s.stage]}</div>
+              <div className="nm">{STAGE_LABEL[st]}</div>
               <div><span className="q">{q !== undefined ? fmtN(q) : '–'}</span> <span className="u">{u ?? ''}</span></div>
               {s.lotQty !== undefined && s.qty !== undefined && s.qty !== s.lotQty && <div className="d">of {fmtN(s.qty)} {s.uom} in total</div>}
               <div className="d">{s.dateFrom ? fmtRange(dateOnly(s.dateFrom), dateOnly(s.dateTo)) : ''}</div>
-              <div className="d">{s.docs.length} doc{s.docs.length !== 1 ? 's' : ''}{s.shipments > 1 && STAGE_ORDER.indexOf(s.stage) >= STAGE_ORDER.indexOf('factory_dispatch') ? ` · ${s.shipments} shipments` : ''}</div>
-            </div>
+              <div className="d">{s.docs.length} doc{s.docs.length !== 1 ? 's' : ''}{s.shipments > 1 && STAGE_ORDER.indexOf(st) >= STAGE_ORDER.indexOf('factory_dispatch') ? ` · ${s.shipments} shipments` : ''}</div>
+              <div className="more">{on ? 'Hide details ▴' : 'Details ▾'}</div>
+            </button>
           </React.Fragment>
         );
       })}
@@ -176,7 +197,91 @@ function Chain({ t }: { t: Trace }) {
   );
 }
 
-function Overview({ c, m, t, findings, openDoc, goChecks, onReview }: { c: CaseMeta; m: Model; t: Trace; findings: Finding[]; openDoc: (id: string) => void; goChecks: (key?: string) => void; onReview: () => void }) {
+/** Events at a step, grouped as on the KDEs tab (one per receipt / order / shipment, not per pallet line). */
+function StageEvents({ rows, recs, m, t, openDoc }: { rows: KdeRow[]; recs: string[]; m: Model; t: Trace; openDoc: (id: string) => void }) {
+  const [all, setAll] = useState(false);
+  const [raw, setRaw] = useState(false);
+  const docName = (d: string) => m.docs.get(d)?.extraction?.title ?? m.docs.get(d)?.name ?? d;
+  if (!rows.length) return <><div className="small muted" style={{ fontWeight: 700, margin: '14px 0 6px' }}>RECORDS AT THIS STEP</div><RecTable recs={recs} m={m} t={t} openDoc={openDoc} /></>;
+  const shown = all ? rows : rows.slice(0, 8);
+  return (
+    <>
+      <div className="spread" style={{ margin: '14px 0 6px' }}><span className="small muted" style={{ fontWeight: 700 }}>{rows.length} EVENT{rows.length > 1 ? 'S' : ''} AT THIS STEP</span><button className="link" onClick={() => setRaw(!raw)}>{raw ? 'Show grouped events' : `Show all ${recs.length} source lines`}</button></div>
+      {raw ? <RecTable recs={recs} m={m} t={t} openDoc={openDoc} /> : (
+        <div className="tablewrap" style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 10 }}>
+          <table className="t">
+            <thead><tr><th>Date</th><th>Lot</th><th className="num">Qty</th><th>Where → to / from</th><th>Keys</th><th>Document</th></tr></thead>
+            <tbody>{shown.map(r => (
+              <tr key={r.recId}>
+                <td className="small">{fmtDate(r.values.Date)}</td>
+                <td className="small mono">{r.values['Traceability lot code'] || <span className="muted">not recorded</span>}</td>
+                <td className="num">{r.values.Quantity} <span className="muted small">{r.values.Unit}</span></td>
+                <td className="small">{r.values.Location}{r.values['Ship-from / ship-to'] ? ' → ' + r.values['Ship-from / ship-to'] : ''}</td>
+                <td className="small muted">{[r.values['Reference document'], ...Object.entries(r.extra).map(([k, v]) => `${k} ${v}`)].filter(Boolean).join(' · ')}</td>
+                <td className="small">{r.docId === USER_DOC ? <span className="tag blue">added by you</span> : <button className="link" onClick={() => openDoc(r.docId)}>{docName(r.docId).slice(0, 40)}</button>}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+          {rows.length > 8 && <div style={{ padding: '8px 14px' }}><button className="link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length} events`}</button></div>}
+        </div>
+      )}
+    </>
+  );
+}
+
+const LEVEL_TEXT: Record<string, string> = {
+  lot: 'The documents at this step name the lot, so these quantities are for the lot itself.',
+  shipment: 'The documents at this step do not name the lot. They are linked through the container, pallet or order numbers, so quantities may include other lots in the same container.',
+  upstream: 'Raw material, landing or catch records linked to the lot through its input lots or catch certificate.',
+};
+
+function StagePanel({ st, c, m, t, openDoc, goKdes, onClose }: { st: Stage; c: CaseMeta; m: Model; t: Trace; openDoc: (id: string) => void; goKdes: (st: Stage, add: boolean) => void; onClose: () => void }) {
+  const s = t.stages.find(x => x.stage === st && x.recs.length);
+  const ships = t.shipments.filter(x => x.stages[st]);
+  const cte = cteOf(st);
+  const rows = useMemo(() => kdeRows(m, t).filter(r => r.stage === st), [m, t, st]);
+  const gaps = rows.reduce((a, r) => a + REQUIRED[r.cte].filter(k => !(r.values[k] ?? '').trim()).length, 0);
+  const docName = (d: string) => m.docs.get(d)?.extraction?.title ?? m.docs.get(d)?.name ?? d;
+  return (
+    <div className="stagepanel">
+      <div className="spread">
+        <div><b style={{ fontSize: 15 }}>{STAGE_LABEL[st]}</b>{cte && <span className="muted small"> · {cte} event{rows.length !== 1 ? 's' : ''}</span>}</div>
+        <div className="row">
+          {cte && s && <button className="btn ghost sm" onClick={() => goKdes(st, false)}>{gaps ? `Fill ${gaps} missing KDE${gaps > 1 ? 's' : ''}` : 'See KDEs'}</button>}
+          {cte && <button className={'btn sm' + (s ? ' ghost' : '')} onClick={() => goKdes(st, true)}>+ Add {STAGE_LABEL[st].toLowerCase()} event</button>}
+          <button className="link" onClick={onClose}>Close</button>
+        </div>
+      </div>
+      {!s ? (
+        <p className="sub" style={{ marginTop: 8 }}>No document in this trace covers this step for lot {c.lot}. If you know what happened (for example the receipt or delivery), add it as an event with its date and container or order number; it links into the trace and the checks update. Or ask for the document from the Checks tab.</p>
+      ) : (
+        <>
+          <p className="sub" style={{ marginTop: 6 }}>{LEVEL_TEXT[s.level ?? 'lot']}</p>
+          {ships.length > 0 && st !== 'source' && st !== 'raw_receipt' && (
+            <div className="tablewrap" style={{ marginTop: 10, background: '#fff', border: '1px solid var(--line)', borderRadius: 10 }}>
+              <table className="t">
+                <thead><tr><th>{ships.every(x => x.key.startsWith('doc:')) ? 'Site' : 'Shipment'}</th><th className="num">This lot</th><th className="num">Total</th><th>Dates</th><th>Link</th><th>Documents</th></tr></thead>
+                <tbody>{ships.map(x => { const q = x.stages[st]!; return (
+                  <tr key={x.key}>
+                    <td><b className="mono">{x.containers[0] ?? x.label}</b>{x.otherLots.length > 0 && <div className="small muted">also {x.otherLots.slice(0, 3).join(', ')}</div>}</td>
+                    <td className="num">{q.lotQty !== undefined ? `${fmtN(q.lotQty)} ${q.lotUom ?? ''}` : '–'}</td>
+                    <td className="num">{q.qty !== undefined ? `${fmtN(q.qty)} ${q.uom ?? ''}` : '–'}</td>
+                    <td className="small">{q.dateFrom ? fmtRange(dateOnly(q.dateFrom), dateOnly(q.dateTo)) : ''}</td>
+                    <td>{q.level === 'lot' ? <span className="tag green">lot</span> : <span className="tag amber">container</span>}</td>
+                    <td><div className="chips">{q.docs.slice(0, 3).map(d => <span key={d} className="tag click" onClick={() => openDoc(d)} title={docName(d)}>{docName(d).slice(0, 34)}</span>)}{q.docs.length > 3 && <span className="tag">+{q.docs.length - 3}</span>}</div></td>
+                  </tr>); })}</tbody>
+              </table>
+            </div>
+          )}
+          <StageEvents rows={rows} recs={s.recs} m={m} t={t} openDoc={openDoc} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Overview({ c, m, t, findings, openDoc, goChecks, goKdes, onReview }: { c: CaseMeta; m: Model; t: Trace; findings: Finding[]; openDoc: (id: string) => void; goChecks: (key?: string) => void; goKdes: (st: Stage, add: boolean) => void; onReview: () => void }) {
+  const [sel, setSel] = useState<Stage | undefined>();
   const ships = t.shipments.filter(s => !s.key.startsWith('doc:'));
   const orders = new Map<string, boolean>(); ships.forEach(s => s.orders.forEach(o => orders.set(alnum(o.order), (orders.get(alnum(o.order)) ?? false) || o.pod)));
   const onHand = ships.reduce((a, s) => a + (s.onHand ?? 0), 0);
@@ -187,7 +292,9 @@ function Overview({ c, m, t, findings, openDoc, goChecks, onReview }: { c: CaseM
       <div className="card pad">
         <div className="spread" style={{ marginBottom: 10 }}><h3 style={{ margin: 0 }}>Chain for lot {c.lot}{t.matchedCodes.length > 1 ? <span className="muted small" style={{ fontWeight: 600 }}> · found as {[...new Set(t.matchedCodes)].slice(0, 4).join(', ')}</span> : null}</h3>
           <div className="legend"><span><i style={{ background: 'var(--green)' }} />lot recorded</span><span><i style={{ background: 'var(--amber)' }} />only container / order recorded</span><span><i style={{ background: 'var(--blue)' }} />source</span></div></div>
-        <Chain t={t} />
+        <Chain t={t} dir={c.direction} sel={sel} onSel={setSel} />
+        {sel ? <StagePanel st={sel} c={c} m={m} t={t} openDoc={openDoc} goKdes={goKdes} onClose={() => setSel(undefined)} />
+          : <div className="small muted" style={{ marginTop: 4 }}>Click a step to see the records, quantities and documents behind it.</div>}
         {t.breakAt && <div className="note amber" style={{ marginTop: 10 }}>From <b>{STAGE_LABEL[t.breakAt]}</b> onwards no document records the lot code. The trace continues through container, pallet and order numbers, so it shows which customers got stock <i>from the container</i>, not necessarily from this lot.</div>}
       </div>
       <div className="kpis">

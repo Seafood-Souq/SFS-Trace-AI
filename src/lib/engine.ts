@@ -316,6 +316,14 @@ export interface Trace {
   vessels: { name: string; docId: string; role: 'fishing' | 'cargo' }[];
 }
 
+/** Aliases suggested by the AI review: keep only codes used as lot codes, never product codes or GTINs. */
+export function cleanAliases(m: Model, aliases: string[]): string[] {
+  const productCodes = new Set<string>(), lotCodes = new Set<string>();
+  for (const r of m.recs) { if (r.productCode) productCodes.add(alnum(r.productCode)); r.ids.filter(i => i.kind === 'gtin').forEach(i => productCodes.add(i.norm)); r.lots.forEach(l => lotCodes.add(l.norm)); }
+  for (const d of m.docs.values()) for (const l of d.extraction?.lots ?? []) { if (l.product_code) productCodes.add(alnum(l.product_code)); if (l.gtin) productCodes.add(alnum(l.gtin)); }
+  return aliases.filter(a => { const n = alnum(a); return n.length >= 3 && !productCodes.has(n) && lotCodes.has(n); });
+}
+
 export function runTrace(m: Model, lot: string, aliases: string[] = []): Trace {
   const targets = [...new Set([lot, ...aliases].map(s => String(s ?? '').trim()).filter(s => alnum(s).length >= 2))];
   const targetNorms = targets.map(alnum);
@@ -387,7 +395,11 @@ export function runTrace(m: Model, lot: string, aliases: string[] = []): Trace {
   const lotStages = stages.filter(s => s.recs.length);
   let breakAt: Stage | undefined;
   const firstLot = lotStages.findIndex(s => s.level === 'lot');
-  if (firstLot >= 0) for (const s of lotStages.slice(firstLot)) if (s.level === 'shipment' && STAGE_ORDER.indexOf(s.stage) > STAGE_ORDER.indexOf(lotStages[firstLot].stage)) { breakAt = s.stage; break; }
+  if (firstLot >= 0) {
+    const rest = lotStages.slice(firstLot);
+    const i = rest.findIndex((s, k) => s.level === 'shipment' && !rest.slice(k + 1).some(x => x.level === 'lot'));
+    if (i > 0) breakAt = rest[i].stage;
+  }
 
   const mixedRec = (r: Rec) => r.lots.length > 1 || !!r.labelLot || /mix|relabel|labell?ed|rest pallet|merged/i.test(r.note ?? '');
   const lotRecs = [...hits].filter(([, h]) => h.level === 'lot').map(([k]) => m.byId.get(k)!).filter(r => !mixedRec(r) && r.lots.some(l => isTarget(l.code)));
@@ -530,13 +542,16 @@ function buildStages(m: Model, hits: Map<string, Hit>, ships: Shipment[], isTarg
   const upstreamRecs = [...hits].filter(([, h]) => h.level === 'upstream').map(([k]) => m.byId.get(k)!);
   for (const st of STAGE_ORDER) {
     const shipQ = ships.map(s => s.stages[st]).filter(Boolean) as StageQty[];
+    const siteQ = ships.filter(s => s.key.startsWith('doc:')).map(s => s.stages[st]).filter(Boolean) as StageQty[];
     let recs = shipQ.flatMap(q => q.recs);
     let docs = [...new Set(shipQ.flatMap(q => q.docs))];
     let qty: number | undefined, uom: string | undefined, lotQty: number | undefined, lotUom: string | undefined;
     for (const q of shipQ) {
-      if (q.qty !== undefined && (!uom || uomGroup(q.uom) === uomGroup(uom))) { qty = (qty ?? 0) + q.qty; uom = uom ?? q.uom; }
-      if (q.lotQty !== undefined && (!lotUom || uomGroup(q.lotUom) === uomGroup(lotUom))) { lotQty = (lotQty ?? 0) + q.lotQty; lotUom = lotUom ?? q.lotUom; }
+      const site = siteQ.includes(q);
+      if (q.qty !== undefined && (!uom || uomGroup(q.uom) === uomGroup(uom))) { qty = site ? Math.max(qty ?? 0, q.qty) : (qty ?? 0) + q.qty; uom = uom ?? q.uom; }
+      if (q.lotQty !== undefined && (!lotUom || uomGroup(q.lotUom) === uomGroup(lotUom))) { lotQty = site ? Math.max(lotQty ?? 0, q.lotQty) : (lotQty ?? 0) + q.lotQty; lotUom = lotUom ?? q.lotUom; }
     }
+    if (lotQty !== undefined && qty !== undefined && uomGroup(lotUom) === uomGroup(uom) && lotQty > qty) qty = lotQty;
     let level: Level | undefined = shipQ.length ? (shipQ.some(q => q.level === 'lot') ? 'lot' : 'shipment') : undefined;
     // upstream stages (source, raw receipt) come from upstream records
     const up = upstreamRecs.filter(r => r.stage === st && r.src !== 'lot');
