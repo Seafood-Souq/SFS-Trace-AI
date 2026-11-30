@@ -6,16 +6,24 @@
  "summary": "Signed-off report: trace successful.",
  "report_claims": [
   {
+   "field": "Batch code and BBE",
+   "value": "MJC3CM 0102U, BBE 01/2028"
+  },
+  {
+   "field": "Production date",
+   "value": "01/02/2026"
+  },
+  {
+   "field": "Timeline of events",
+   "value": "27/07/2026 04:28 HS from Greencore requested a trace exercise. 15/04/2026 11:26 MS from Horizon Fisheries sent through the documentation on time and in full. 15/04/2026 10:40 LM initiated the trace activity with WWF Supply Chain team. Trace was completed on time and in full at 11:31"
+  },
+  {
    "field": "Catch vessel",
    "value": "Melissa / Antigua and Barbuda"
   },
   {
-   "field": "Request received",
-   "value": "27/07/2026"
-  },
-  {
-   "field": "Conclusion",
-   "value": "Trace successful"
+   "field": "Successful trace",
+   "value": "Yes"
   }
  ],
  "kdes": [
@@ -23,5 +31,11 @@
    "name": "Catch vessel",
    "value": "Melissa"
   }
- ]
+ ],
+ "trace_request": {
+  "lot_code": "MJC3CM 0102U",
+  "requested_at": "2026-07-27T04:28:00",
+  "requester": "Greencore",
+  "scenario": "Customer trace exercise"
+ }
 }

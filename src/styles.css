@@ -227,3 +227,17 @@ button.stage:hover{box-shadow:0 4px 14px rgba(20,40,58,.10);transform:translateY
 .stage.sel{box-shadow:0 0 0 3px var(--blue) !important}
 .stage .more{font-size:11px;font-weight:700;color:var(--blue-d);margin-top:auto;padding-top:4px}
 .stagepanel{margin-top:14px;border:1px solid var(--blue-border);background:#FBFDFF;border-radius:12px;padding:14px 16px}
+
+/* timeline */
+.tl{position:relative;margin-top:6px}
+.tl-row{display:grid;grid-template-columns:120px 18px 1fr;gap:0 10px;position:relative;padding-bottom:16px}
+.tl-row::before{content:"";position:absolute;left:138px;top:14px;bottom:-2px;width:2px;background:var(--line)}
+.tl-row:last-child::before{display:none}
+.tl-when{font-size:12px;font-weight:700;color:var(--ink);text-align:right;padding-top:1px;line-height:1.35}
+.tl-gap{font-size:10.5px;font-weight:600;color:var(--muted);margin-top:2px}
+.tl-dot{width:12px;height:12px;border-radius:50%;margin:3px 0 0 3px;background:#9DB0BF;box-shadow:0 0 0 3px #fff;z-index:1}
+.tl-row.lot .tl-dot{background:var(--green)} .tl-row.shipment .tl-dot{background:var(--amber)} .tl-row.upstream .tl-dot{background:var(--blue)} .tl-row.ex .tl-dot{background:#7C5CBF}
+.tl-title{font-weight:700;font-size:13.5px}
+.tl-detail{font-size:12.5px;color:#3A4654;line-height:1.5;margin-top:2px}
+.tl-flag{font-size:12px;margin-top:4px;line-height:1.4}
+.tl-flag.major{color:var(--red-d);font-weight:600} .tl-flag.minor{color:var(--amber)} .tl-flag.info{color:var(--muted)}

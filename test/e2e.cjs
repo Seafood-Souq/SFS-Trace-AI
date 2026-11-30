@@ -26,8 +26,9 @@ const walk = d => fs.readdirSync(d).flatMap(f => { const p = path.join(d, f); re
   await page.waitForFunction(() => !document.body.innerText.includes('Reading documents with Gemini'), { timeout: 300000 });
   await page.waitForFunction(() => document.body.innerText.includes('Mock review') || document.body.innerText.includes('AI review failed') || document.body.innerText.includes('factory side'), { timeout: 60000 }).catch(() => console.log('no review text'));
   await shot('04-overview');
-  const tab = async (label, n) => { const [b] = await page.$$(`xpath/.//div[contains(@class,"tabs")]/button[contains(., "${label}")]`); await b.click(); await shot(n); };
+  const tab = async (label, n) => { const [b] = await page.$$(`xpath/.//div[contains(@class,"tabs")]/button[starts-with(normalize-space(.), "${label}")]`); await b.click(); await shot(n); };
   await tab('Trace', '05-trace');
+  await tab('Timeline', '05b-timeline');
   const [row] = await page.$$('xpath/.//tr[contains(@class,"click")][.//b[contains(., "PVDU")]]');
   if (row) { await row.click(); await shot('06-trace-expanded'); }
   await tab('Documents', '07-documents');

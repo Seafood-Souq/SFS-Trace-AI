@@ -1,0 +1,70 @@
+{
+ "doc_type": "movement_register",
+ "title": "Product Movement Register - MJC3CM 0102U",
+ "issuer": "Horizon Fisheries Private Limited",
+ "document_date": "2026-02-28",
+ "readable": "partial",
+ "readability_note": "Handwritten",
+ "summary": "Lot MJC3CM 0102U: 1,584 pouches produced, 21 samples, 3 discarded, 4 to canteen, 1,556 shipped.",
+ "lots": [
+  {
+   "code": "MJC3CM 0102U",
+   "role": "finished",
+   "production_date": "2026-02-01",
+   "quantity": 1584,
+   "uom": "pouches"
+  }
+ ],
+ "events": [
+  {
+   "type": "transform",
+   "date": "2026-02-01",
+   "location": "Maandhoo Fisheries Complex",
+   "lots": [
+    {
+     "code": "MJC3CM 0102U",
+     "quantity": 1584,
+     "uom": "pouches"
+    }
+   ],
+   "quantity": 1584,
+   "uom": "pouches"
+  },
+  {
+   "type": "ship",
+   "date": "2026-02-22",
+   "location": "Maandhoo Fisheries Complex",
+   "lots": [
+    {
+     "code": "MJC3CM 0102U",
+     "quantity": 1556,
+     "uom": "pouches"
+    }
+   ],
+   "quantity": 1556,
+   "uom": "pouches",
+   "refs": [
+    {
+     "kind": "container",
+     "value": "MSNU1545659"
+    }
+   ]
+  }
+ ],
+ "mass_balance": [
+  {
+   "lot": "MJC3CM 0102U",
+   "uom": "pouches",
+   "produced": 1584,
+   "samples": 21,
+   "discarded": 3,
+   "shipped": 1556,
+   "other": [
+    {
+     "label": "Issued to canteen",
+     "quantity": 4
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "doc_type": "qa_record",
+ "title": "QA records, batch MJC3CM 0102U",
+ "issuer": "Horizon Fisheries Private Limited",
+ "document_date": "2026-02-01",
+ "readable": "partial",
+ "summary": "Thawing, metal detection, pouch inspection, retort and finished product checks for MJC3CM 0102U; all in specification.",
+ "lots": [
+  {
+   "code": "MJC3CM 0102U",
+   "role": "finished"
+  }
+ ],
+ "kdes": [
+  {
+   "name": "Histamine",
+   "value": "3.0-4.1 ppm (limit <20 ppm)"
+  },
+  {
+   "name": "Sterilisation",
+   "value": "111 min at 118 C"
+  },
+  {
+   "name": "Metal detection",
+   "value": "No anomalies, test pieces at correct frequency"
+  },
+  {
+   "name": "Incubation 55C 7 days",
+   "value": "No swelling or leaking, pH 5.9-6.0"
+  },
+  {
+   "name": "Campden grade",
+   "value": "A"
+  }
+ ]
+}

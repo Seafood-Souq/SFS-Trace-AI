@@ -127,8 +127,12 @@
    "value": "Skipjack tuna (Katsuwonus pelamis)"
   },
   {
-   "name": "MSC code",
+   "name": "MSC Register Code",
    "value": "MSC-C-51680"
+  },
+  {
+   "name": "Product",
+   "value": "MSC Pole & Line skipjack chunks in brine"
   }
  ]
 }

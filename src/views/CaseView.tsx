@@ -12,10 +12,11 @@ import { DropZone, Ext, Modal, Sev, size, useToast, copyText, type PickedFile } 
 import { PdfView } from '../components/PdfView';
 import { ChecksTab, AttentionList, aiFindingsFor } from './Checks';
 import { KdesTab } from './Kdes';
+import { TimelineTab } from './TimelineTab';
 
 const fmtK = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n));
 
-type Tab = 'overview' | 'trace' | 'docs' | 'data' | 'checks' | 'report';
+type Tab = 'overview' | 'trace' | 'timeline' | 'docs' | 'data' | 'checks' | 'report';
 
 interface Props {
   c: CaseMeta; update: (fn: (c: CaseMeta) => CaseMeta) => void; running: boolean;
@@ -111,7 +112,7 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
       {!running && !c.blocked && counts.queued > 0 && c.status === 'ready' && <div className="note" style={{ marginTop: 12 }}>Reading is paused. <button className="link" onClick={() => onRetry([])}>Resume</button></div>}
 
       <div className="tabs">
-        {([['overview', 'Overview'], ['trace', 'Trace'], ['docs', 'Documents', counts.total], ['data', 'KDEs'], ['checks', 'Checks', crit + maj], ['report', 'Report']] as [Tab, string, number?][]).map(([k, l, n]) => (
+        {([['overview', 'Overview'], ['trace', 'Trace'], ['timeline', 'Timeline'], ['docs', 'Documents', counts.total], ['data', 'KDEs'], ['checks', 'Checks', crit + maj], ['report', 'Report']] as [Tab, string, number?][]).map(([k, l, n]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{n !== undefined && n > 0 && <span className={'count' + (k === 'checks' ? (crit ? ' red' : ' amber') : '')}>{n}</span>}</button>
         ))}
         <div style={{ marginLeft: 'auto' }} />
@@ -120,6 +121,7 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
       {!c.lot && tab !== 'docs' && <div className="note amber" style={{ marginBottom: 16 }}>{counts.done ? 'No lot code found yet. Type the lot to trace in the box above.' : 'The lot to trace will be picked up from the request email or the documents once they are read, or type it above.'}</div>}
 
       {tab === 'overview' && t && <Overview c={c} m={m} t={t} findings={allF} openDoc={openDoc} goChecks={(k?: string) => { setFocus(k); setTab('checks'); window.scrollTo({ top: 0 }); }} goKdes={(st, add) => { setKdeInit({ stage: st, add, n: Date.now() }); setTab('data'); window.scrollTo({ top: 0 }); }} onReview={onReview} />}
+      {tab === 'timeline' && t && <TimelineTab c={c} m={m} t={t} openDoc={openDoc} />}
       {tab === 'trace' && t && <TraceTab m={m} t={t} openDoc={openDoc} c={c} />}
       {tab === 'docs' && <DocsTab c={c} m={m} t={t} sel={docSel} setSel={setDocSel} onRetry={onRetry} onSkip={onSkip} onAddFiles={onAddFiles} />}
       {tab === 'data' && t && <KdesTab key={kdeInit?.n ?? 0} initial={kdeInit} m={m} t={t} c={c} update={update} openDoc={openDoc} showToast={showToast} />}

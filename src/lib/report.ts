@@ -3,6 +3,8 @@ import type { AiReview, CaseMeta, Finding } from './types';
 import { STAGE_LABEL } from './types';
 import type { Model, Trace } from './engine';
 import { dateOnly, fmtDate, fmtN, fmtRange, lotMatches } from './normalize';
+import { claimChecks, claimText, qaRecords, qaText } from './evidence';
+import { buildTimeline, timelineText } from './timeline';
 
 export interface ReportField { key: string; label: string; value: string; long?: boolean }
 
@@ -57,12 +59,13 @@ export function buildReport(c: CaseMeta, m: Model, t: Trace, findings: Finding[]
     { key: 'site', label: 'Site & product', value: [producer, t.product].filter(Boolean).join(' – ') },
     { key: 'lot', label: 'Batch code and BBE selected', value: `Lot code: ${c.lot}${t.matchedCodes.length ? ` (found as ${[...new Set(t.matchedCodes)].slice(0, 5).join(', ')})` : ''}\nBBE: ${(t.bbe ?? []).map(fmtDate).join(', ') || req?.best_before || '-'}`, long: true },
     { key: 'prod', label: 'Production date', value: (t.prodDate ?? []).map(fmtDate).join(', ') || (prodStage?.dateFrom ? fmtRange(dateOnly(prodStage.dateFrom), dateOnly(prodStage.dateTo)) : '') },
-    { key: 'timeline', label: 'Timeline of events', value: tlText + (tlText ? '\n' : '') + `${fmtTime(new Date().toISOString())}  SFS Trace: ${c.docs.filter(d => d.status === 'done').length} documents read and linked`, long: true },
+    { key: 'timeline', label: 'Timeline of events', value: timelineText(buildTimeline(c, m, t)), long: true },
     { key: 'stock', label: 'Location of quantity and stock', value: [...stockLines, ships.some(s => s.received !== undefined) ? `Total on hand: ${fmtN(onHand)}; dispatched ${fmtN(dispatched)} on ${orderMap.size} orders (${[...orderMap.values()].filter(Boolean).length} with POD)` : ''].filter(Boolean).join('\n'), long: true },
     { key: 'mass', label: 'Mass balance', value: mbText || 'No mass balance in the documents.', long: true },
     { key: 'chain', label: 'Chain (from the documents)', value: chain, long: true },
     { key: 'spec', label: 'Product spec reviewed (file location)', value: '' },
-    { key: 'claim', label: 'Product claim, and verified through the trace?', value: [...m.docs.values()].flatMap(d => d.extraction?.kdes ?? []).filter(k => /msc|asc|organic|claim|certif/i.test(k.name + k.value)).map(k => `${k.name}: ${k.value}`).slice(0, 4).join('\n') },
+    { key: 'claim', label: 'Product claim, and verified through the trace?', value: claimText(claimChecks(m, t)), long: true },
+    { key: 'qa', label: 'QA and safety records reviewed', value: qaText(qaRecords(m, t)), long: true },
     { key: 'summary', label: 'Summary of traceability and points for improvement', value: summary, long: true },
     { key: 'result', label: 'Successful trace', value: ok ? 'Yes' : 'No – see points above' },
   ];

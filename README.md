@@ -58,6 +58,14 @@ Production: `npm run build && npm start`.
 - `src/views/*`: the screens. Traces, profiles and file copies are kept in the browser (localStorage + IndexedDB).
 
 ## Testing without a key
+## Timeline, claims and QA
+
+The **Timeline** tab rebuilds the sequence of events from the dates in the documents: the product's journey (source, production, dispatch, transit, warehouse, customer) and the trace exercise itself (request, reply emails, the dates a submitted report gives). It flags steps out of order, documents dated before the event they record, report dates that come before the request, and replies after the deadline, and shows durations (time at sea, time in the warehouse, request to last reply against a 4-hour target). The report's "Timeline of events" is filled from it.
+
+The report also checks each product claim (MSC, ASC, organic, pole & line and similar) against the trace: verified when a certificate code and a linked source document are found, partly verified when only one is, otherwise not verified. QA and food-safety records found among the documents are listed with their key results.
+
+## Testing
+
 `SFS_MOCK_DIR=test/fixtures/gyp npm run dev` replaces Gemini with stored answers for the GYP white-sauce pack, matched by file name. `node test/e2e.cjs "<folder with the GYP documents>" test/shots` runs the whole journey in headless Chrome. A second fixture set for the Horizon tuna pack is in `test/fixtures/horizon`.
 
 ## Limits

@@ -109,6 +109,16 @@ export function docRecords(doc: Doc, part?: Part): Rec[] {
   return recs;
 }
 
+/** Record type written in a row: SALE / DESP / ISSUE -> dispatch, REC / GRN / RECEIPT -> receive, IN STOCK / ON HAND -> stock. */
+function rowEvent(v: string): EventType | undefined {
+  const s = v.toLowerCase().trim();
+  if (!s || s.length > 24) return undefined;
+  if (/^(sale|sales|so|desp|despatch|dispatch|dispatched|issue|issued|out|outbound|ship|shipped|pick|picked|delivery|del)\b/.test(s)) return 'dispatch';
+  if (/^(rec|recd|receipt|received|receiving|grn|in|inbound|putaway|put away|arrival)\b/.test(s) && !/^in stock/.test(s)) return 'receive';
+  if (/^(in stock|on hand|stock|balance|soh|inventory)\b/.test(s)) return 'store';
+  return undefined;
+}
+
 const FIELD_KIND: Partial<Record<RowField, RefKind>> = {
   pallet_id: 'pallet', customer_pallet_id: 'pallet', sscc: 'sscc', container: 'container', seal: 'seal', order_ref: 'so',
   customer_ref: 'customer_order', trip: 'trip', dispatch_note: 'delivery_note', packing_list: 'packing_list', po: 'po',
@@ -136,28 +146,39 @@ function sheetRecords(doc: Doc, part: Part, tables: XSheetTable[], id: () => str
     let active: typeof sigs[number] | null = null;
     sheet.rows.forEach((row, ri) => {
       const sig = row.map(norm).filter(Boolean).join('|');
-      const hit = sigs.find(s => s.sig && s.sig === sig) ?? sigs.find(s => s.t.header_row - 1 === ri);
+      // a header row: the table declared at this row, else the table with the same headers declared nearest above
+      // (warehouse exports often repeat identical headers for receipts, sales and stock)
+      const same = sigs.filter(s => s.sig && s.sig === sig);
+      const hit = sigs.find(s => s.t.header_row - 1 === ri)
+        ?? same.filter(s => s.t.header_row - 1 <= ri).sort((a, b) => b.t.header_row - a.t.header_row)[0]
+        ?? (same.length && active && same.includes(active) ? active : same[0]);
       if (hit) { active = hit; return; }
-      if (!active || !row.some(v => v !== null && v !== '')) return;
+      if (!row.some(v => v !== null && v !== '')) return;
+      // a header row that belongs to no mapped table ends the current table (its rows have other columns)
+      const filled = row.filter(v => v !== null && v !== '');
+      if (filled.length >= 4 && filled.every(v => typeof v === 'string' && !/^\d{4}-\d{2}-\d{2}/.test(v) && !/^\d+([.,]\d+)?$/.test(v.trim()))) { active = null; return; }
+      if (!active) return;
       const { t, col } = active;
       const get = (f: RowField) => (col[f] !== undefined ? row[col[f]!] : null);
       const qty = num(get('quantity'));
       const ids = (Object.keys(FIELD_KIND) as RowField[]).map(f => ident(FIELD_KIND[f]!, get(f))).filter(Boolean) as Ident[];
       const lotCell = cellText(get('lot'));
-      if (!ids.length && qty === undefined && !lotCell) return;             // totals / notes
+      if (!ids.length && qty === undefined && !lotCell) return;             // notes
+      if (!ids.length && !lotCell && !cellText(get('date')) && !cellText(get('product')) && !cellText(get('product_code'))) return;   // a total under a column
       const firstText = cellText(row.find(v => v !== null && v !== '') ?? '');
       if (row.some(v => /^(sub)?totals?:?$|^grand total/i.test(cellText(v)))) return;   // totals rows
       if (!ids.length && /total|^\d+\s+(in|out)\b/i.test(firstText)) return;
       let event: EventType | undefined, stage: Stage = t.stage;
       const rt = norm(get('record_type'));
-      if (rt && t.type_values?.length) {
-        const tv = t.type_values.find(v => rt === norm(v.value) || rt.startsWith(norm(v.value)));
-        if (tv) {
-          event = tv.event;
-          stage = event === 'receive' ? (t.stage === 'raw_receipt' ? 'raw_receipt' : 'warehouse_receipt')
-            : (event === 'dispatch' || event === 'ship') ? (t.stage === 'factory_dispatch' ? 'factory_dispatch' : 'warehouse_dispatch')
-            : event === 'store' ? 'warehouse_stock' : event === 'deliver' ? 'customer_delivery' : t.stage;
-        }
+      const tv = rt && t.type_values?.length ? t.type_values.find(v => rt === norm(v.value) || rt.startsWith(norm(v.value))) : undefined;
+      // record type from the mapping, else read from the row itself (a type column or the first text cell)
+      event = tv?.event ?? rowEvent(rt || norm(row.find(v => typeof v === 'string' && v.trim()) ?? ''));
+      if (!event && qty !== undefined && qty < 0 && ['warehouse_receipt', 'warehouse_stock'].includes(t.stage)) event = 'dispatch';
+      if (event) {
+        stage = event === 'receive' ? (t.stage === 'raw_receipt' ? 'raw_receipt' : 'warehouse_receipt')
+          : (event === 'dispatch' || event === 'ship') ? (t.stage === 'factory_dispatch' ? 'factory_dispatch' : 'warehouse_dispatch')
+          : event === 'store' ? 'warehouse_stock' : event === 'deliver' ? 'customer_delivery' : t.stage;
+        if (t.stage === 'factory_dispatch' && event === 'receive') stage = t.stage;
       }
       const lotCode = lotCell || t.default_lot || '';
       const noteCell = cellText(get('note'));
@@ -165,7 +186,7 @@ function sheetRecords(doc: Doc, part: Part, tables: XSheetTable[], id: () => str
         id: id(), docId: doc.id, src: 'row', stage, event,
         date: isoDate(get('date')), product: cellText(get('product')) || undefined, productCode: cellText(get('product_code')) || undefined,
         lots: lotCode ? [{ code: lotCode, norm: alnum(lotCode), qty, uom: cellText(get('uom')) || t.default_uom || undefined }] : [],
-        qty, uom: cellText(get('uom')) || t.default_uom || undefined, bbe: isoDate(get('best_before')), prodDate: isoDate(get('production_date')),
+        qty: qty !== undefined && event === 'dispatch' ? Math.abs(qty) : qty, uom: cellText(get('uom')) || t.default_uom || undefined, bbe: isoDate(get('best_before')), prodDate: isoDate(get('production_date')),
         ids: dedupeIds(ids), party: t.party ?? undefined, counterparty: cellText(get('customer')) || cellText(get('supplier')) || undefined,
         note: noteCell || undefined, sheetRow: `${sheet.name}!${ri + 1}`,
       });
@@ -444,6 +465,9 @@ function buildShipments(m: Model, hits: Map<string, Hit>, isTarget: (c: string) 
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g)!.push(r);
   }
+  const productCodes = new Set<string>();
+  for (const r of m.recs) { if (r.productCode) productCodes.add(alnum(r.productCode)); r.ids.filter(i => i.kind === 'gtin').forEach(i => productCodes.add(i.norm)); }
+  for (const d of m.docs.values()) for (const l of d.extraction?.lots ?? []) { if (l.product_code) productCodes.add(alnum(l.product_code)); if (l.gtin) productCodes.add(alnum(l.gtin)); }
   const out: Shipment[] = [];
   for (const [key, recs] of groups) {
     const ids = recs.flatMap(r => r.ids);
@@ -466,7 +490,9 @@ function buildShipments(m: Model, hits: Map<string, Hit>, isTarget: (c: string) 
     }
     // mixed units inside the trace also count
     for (const r of recs) for (const l of r.lots) if (!isTarget(l.code) && !derived.has(l.norm)) s.otherLots.push(l.code);
-    s.otherLots = [...new Set(s.otherLots.map(x => x.trim()))].filter(x => !s.otherLots.some(y => y !== x && lotMatches(y, [alnum(x)]) && y.length > x.length));
+    s.otherLots = [...new Set(s.otherLots.map(x => x.trim()))]
+      .filter(x => { const n = alnum(x); return n.length >= 3 && /[A-Z]/.test(n) && /\d/.test(n) && !/[,;]/.test(x) && !productCodes.has(n); })
+      .filter((x, _, all) => !all.some(y => y !== x && lotMatches(y, [alnum(x)]) && y.length > x.length));
     for (const st of STAGE_ORDER) {
       const q = stageQty(m, recs.filter(r => r.stage === st), hits, isTarget, derived);
       if (q) s.stages[st] = q;
@@ -526,10 +552,22 @@ function stageQty(m: Model, recs: Rec[], hits: Map<string, Hit>, isTarget: (c: s
   }
   // same shipment described by several documents: take the largest, do not add
   let best: { qty?: number; uom?: string } = {}, bestLot: { lotQty?: number; lotUom?: string } = {};
+  // from dispatch onwards trade units (cases) are the common language; at production / packing use the unit most documents give
+  const early = ['source', 'raw_receipt', 'production', 'packing'].includes(recs[0].stage);
+  const unitVotes = new Map<string, number>();
+  for (const v of perDoc.values()) if (v.qty !== undefined) unitVotes.set(uomGroup(v.uom), (unitVotes.get(uomGroup(v.uom)) ?? 0) + 1);
+  const topUnit = [...unitVotes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   for (const v of perDoc.values()) {
-    if (v.qty !== undefined && (best.qty === undefined || (uomGroup(v.uom) === uomGroup(best.uom) && v.qty > best.qty) || uomGroup(best.uom) !== 'cases' && uomGroup(v.uom) === 'cases')) best = { qty: v.qty, uom: v.uom };
-    if (v.lotQty !== undefined && (bestLot.lotQty === undefined || v.lotQty > bestLot.lotQty)) bestLot = { lotQty: v.lotQty, lotUom: v.lotUom };
+    if (v.qty === undefined) continue;
+    const better = best.qty === undefined
+      || (uomGroup(v.uom) === uomGroup(best.uom) && v.qty > best.qty)
+      || (early ? (uomGroup(v.uom) === topUnit && uomGroup(best.uom) !== topUnit) : (uomGroup(best.uom) !== 'cases' && uomGroup(v.uom) === 'cases'));
+    if (better) best = { qty: v.qty, uom: v.uom };
   }
+  // lot quantity: same unit as the stage total wins (389 cases on the packing list beats 1,556 pouches in a register)
+  const lots = [...perDoc.values()].filter(v => v.lotQty !== undefined);
+  const sameUnit = lots.filter(v => best.uom && uomGroup(v.lotUom) === uomGroup(best.uom));
+  for (const v of (sameUnit.length ? sameUnit : lots)) if (bestLot.lotQty === undefined || v.lotQty! > bestLot.lotQty) bestLot = { lotQty: v.lotQty, lotUom: v.lotUom };
   const dates = recs.map(r => r.date).filter(Boolean).sort() as string[];
   return {
     qty: best.qty, uom: best.uom, lotQty: bestLot.lotQty, lotUom: bestLot.lotUom, docs: [...perDoc.keys()], byDoc: [...perDoc].map(([docId, v]) => ({ docId, ...v })),

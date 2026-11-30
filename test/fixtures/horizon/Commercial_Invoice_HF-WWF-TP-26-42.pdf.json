@@ -1,0 +1,32 @@
+{
+ "doc_type": "invoice",
+ "title": "Commercial Invoice HF/WWF/TP/26/42",
+ "issuer": "Horizon Fisheries Private Limited",
+ "document_date": "2026-02-22",
+ "readable": "yes",
+ "summary": "Invoice for 1,172 cases MSC pole & line skipjack, container MSNU1545659.",
+ "refs": [
+  {
+   "kind": "invoice",
+   "value": "HF/WWF/TP/26/42"
+  },
+  {
+   "kind": "container",
+   "value": "MSNU1545659"
+  },
+  {
+   "kind": "seal",
+   "value": "MCS 18334"
+  },
+  {
+   "kind": "po",
+   "value": "PO021932"
+  }
+ ],
+ "kdes": [
+  {
+   "name": "MSC Register Code",
+   "value": "MSC-C-51680"
+  }
+ ]
+}

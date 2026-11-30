@@ -1,14 +1,15 @@
 // Rule-based checks on the trace. Each rule is generic: it works on whatever the documents contained.
 import type { CaseMeta, Finding, Rec, Stage } from './types';
-import { STAGE_LABEL } from './types';
+import { STAGE_LABEL, STAGE_ORDER as STAGE_ORDER_ALL } from './types';
 import type { Model, Trace, Shipment } from './engine';
 import { alnum, fmtDate, fmtN, isContainer, lotMatches, uomGroup, variants, dateOnly } from './normalize';
+import { buildTimeline, timelineFindings } from './timeline';
 
 let n = 0;
 export const findingKey = (title: string) => title.toLowerCase().replace(/\d[\d,.]*/g, '#').replace(/\s+/g, ' ').trim();
 const catFor = (t: string): Finding['cat'] =>
   /\bfiles?\b|readable|could not be read|written two ways|bill of lading references/i.test(t) ? 'documents'
-  : /quantit|disagree|mass balance|still in the warehouse|differ by|off by/i.test(t) ? 'quantity' : 'break';
+  : /quantit|disagree|mass balance|still in the warehouse|differ by|off by|units/i.test(t) ? 'quantity' : 'break';
 const F = (f: Omit<Finding, 'id' | 'source'>): Finding => ({ cat: catFor(f.title), ...f, id: 'r' + n++, source: 'rule', key: findingKey(f.title) });
 
 const docName = (m: Model, id: string) => m.docs.get(id)?.extraction?.title || m.docs.get(id)?.name || id;
@@ -48,9 +49,14 @@ export function runChecks(c: CaseMeta, m: Model, t: Trace): Finding[] {
     const wRecs = dropped.flatMap(s => s.recs.map(r => m.byId.get(r)!).filter(r => r.stage.startsWith('warehouse')));
     const who = partyOf(m, wRecs) ?? 'the warehouse';
     const bits = dropped.map(s => {
-      const lot = s.stages.factory_dispatch?.lotQty ?? s.stages.transport?.lotQty ?? s.stages.factory_dispatch?.qty;
       const tot = s.received ?? s.stages.factory_dispatch?.qty;
-      return `${shipName(s)}${lot !== undefined && tot ? ` (${fmtN(lot)} of ${fmtN(tot)} ${s.uom ?? ''} are this lot${s.otherLots.length ? `; also carries ${s.otherLots.slice(0, 4).join(', ')}` : ''})` : s.otherLots.length ? ` (also carries ${s.otherLots.slice(0, 4).join(', ')})` : ''}`;
+      const unit = s.uom ?? s.stages.factory_dispatch?.uom;
+      // the lot quantity stated in the same unit as the container total, from any step before the warehouse
+      const lot = (['factory_dispatch', 'transport', 'packing'] as Stage[]).flatMap(st => s.stages[st]?.byDoc ?? [])
+        .filter(b => b.lotQty !== undefined && uomGroup(b.lotUom) === uomGroup(unit)).map(b => b.lotQty!).sort((a, b) => b - a)[0];
+      const share = lot !== undefined && tot ? ` (${fmtN(lot)} of ${fmtN(tot)} ${unit ?? ''} are this lot` : tot ? ` (${fmtN(tot)} ${unit ?? ''} in the container; the documents do not give this lot's share in ${unit ?? 'that unit'}` : '';
+      const others = s.otherLots.length ? `${share ? '; ' : ' ('}also carries ${s.otherLots.slice(0, 4).join(', ')}` : '';
+      return `${shipName(s)}${share}${others}${share || others ? ')' : ''}`;
     });
     const mixedC = dropped.filter(s => s.otherLots.length);
     out.push(F({
@@ -180,19 +186,42 @@ export function runChecks(c: CaseMeta, m: Model, t: Trace): Finding[] {
   const multi = realShips.filter(s => s.otherLots.length && !dropped.includes(s));
   if (multi.length) out.push(F({ sev: 'info', title: `${multi.length} shipment${multi.length > 1 ? 's' : ''} also carry other lots`, detail: multi.map(s => `${shipName(s)}: ${s.otherLots.slice(0, 6).join(', ')}`).join('; '), docs: [...new Set(multi.flatMap(s => s.docs))] }));
 
-  /* --- seals --- */
+  /* --- seals: a main seal and a customs seal on the same document are one set --- */
   for (const s of realShips) {
     const perDoc = new Map<string, Set<string>>();
     for (const rid of s.recs) { const r = m.byId.get(rid)!; for (const i of r.ids) if (i.kind === 'seal') { if (!perDoc.has(r.docId)) perDoc.set(r.docId, new Set()); perDoc.get(r.docId)!.add(i.norm); } }
-    const sets = [...perDoc.entries()];
-    for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) {
-      if (![...sets[i][1]].some(x => sets[j][1].has(x))) {
-        out.push(F({ sev: 'major', title: `Seal numbers differ for ${shipName(s)}`, detail: `${docName(m, sets[i][0])}: ${[...sets[i][1]].join(', ')}; ${docName(m, sets[j][0])}: ${[...sets[j][1]].join(', ')}.`, docs: [sets[i][0], sets[j][0]] }));
-        i = sets.length; break;
-      }
+    // join seals seen together into groups
+    const groups: Set<string>[] = [];
+    for (const set of perDoc.values()) {
+      const hit = groups.filter(g => [...set].some(x => g.has(x)));
+      const merged = new Set<string>([...set, ...hit.flatMap(g => [...g])]);
+      for (const h of hit) groups.splice(groups.indexOf(h), 1);
+      groups.push(merged);
+    }
+    if (groups.length > 1) {
+      const docsOf = (g: Set<string>) => [...perDoc].filter(([, v]) => [...v].some(x => g.has(x))).map(([d]) => d);
+      out.push(F({ sev: 'major', title: `Seal numbers differ for ${shipName(s)}`, detail: 'Documents for the same container give seal numbers that never appear together.', items: groups.map(g => `${[...g].join(' + ')}: ${docsOf(g).map(d => docName(m, d)).join(', ')}`), docs: groups.flatMap(docsOf) }));
     }
     if (s.containers.length > 1) out.push(F({ sev: 'minor', title: `One shipment, ${s.containers.length} container numbers`, detail: `${s.containers.join(', ')} are linked by the same references (${s.refs.map(r => r.value).slice(0, 3).join(', ')}). Check if one is a typo or the shipment was split.`, docs: s.docs }));
   }
+
+  /* --- the same quantity given in different units (1,584 pouches vs 1,584 cases) --- */
+  const unitClash: string[] = []; const unitDocs = new Set<string>();
+  for (const st of STAGE_ORDER_ALL) {
+    const by = t.shipments.flatMap(s => s.stages[st]?.byDoc ?? []);
+    const seen = new Map<number, Map<string, Set<string>>>();
+    for (const b of by) for (const [q, u] of [[b.qty, b.uom], [b.lotQty, b.lotUom]] as [number | undefined, string | undefined][]) {
+      if (q === undefined || !u || q < 10) continue;
+      if (!seen.has(q)) seen.set(q, new Map());
+      const g = uomGroup(u); const mm = seen.get(q)!;
+      if (!mm.has(g)) mm.set(g, new Set()); mm.get(g)!.add(b.docId);
+    }
+    for (const [q, mm] of seen) if (mm.size > 1) {
+      unitClash.push(`${STAGE_LABEL[st]}: ${fmtN(q)} given as ${[...mm].map(([u, d]) => `${u} (${[...d].map(x => docName(m, x)).join(', ')})`).join(' and as ')}`);
+      [...mm.values()].forEach(d => d.forEach(x => unitDocs.add(x)));
+    }
+  }
+  if (unitClash.length) out.push(F({ sev: 'minor', title: 'Same quantity given in different units', detail: 'Documents state the same number with different units, so it is unclear whether it counts cases or single units. Check the original documents.', items: unitClash, docs: [...unitDocs], ask: { to: 'Supplier', question: `Please confirm the unit for: ${unitClash.join('; ')}.` } }));
 
   /* --- mistyped references --- */
   const traceTokens = new Set(hitRecs.flatMap(r => r.ids.flatMap(i => variants(i.value))));
@@ -310,6 +339,9 @@ export function runChecks(c: CaseMeta, m: Model, t: Trace): Finding[] {
   /* --- consistent container + seal across documents --- */
   const goodShips = realShips.filter(s => s.docs.length >= 3 && s.containers.length === 1 && !out.some(f => f.title.includes(s.containers[0])));
   if (goodShips.length) out.push(F({ sev: 'ok', title: `Container and seal agree across documents for ${goodShips.length} shipment${goodShips.length > 1 ? 's' : ''}`, detail: goodShips.map(s => `${shipName(s)} (${s.docs.length} documents)`).join(', '), docs: [] }));
+
+  /* --- the sequence of events --- */
+  try { for (const f of timelineFindings(buildTimeline(c, m, t))) out.push(F(f)); } catch { /* timeline is best effort */ }
 
   const rank = { critical: 0, major: 1, minor: 2, info: 3, ok: 4 } as const;
   return out.sort((a, b) => rank[a.sev] - rank[b.sev]);
