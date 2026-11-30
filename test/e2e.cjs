@@ -34,6 +34,20 @@ const walk = d => fs.readdirSync(d).flatMap(f => { const p = path.join(d, f); re
   const [d] = await page.$$('xpath/.//div[contains(@class,"docitem")][.//div[contains(., "Bretts transaction")]]');
   if (d) { await d.click(); await shot('08-doc-sheet'); }
   await tab('KDEs', '09-kdes');
+  // fill a gap on an existing row, then add an event nobody sent a document for
+  const kr = await page.$$('table.kdet tr.click');
+  if (kr[0]) { await kr[0].click(); await shot('09b-kde-edit'); const [cx] = await page.$$('xpath/.//div[contains(@class,"sheet")]//button[.="Cancel"]'); await cx.click(); }
+  const adds = await page.$$('xpath/.//div[contains(@class,"ctehead")][.//b[.="Delivery"]]//button');
+  if (adds[0]) {
+    await adds[0].click();
+    const fill = async (label, v) => { const [i] = await page.$$(`xpath/.//div[contains(@class,"sheet")]//div[contains(@class,"field")][label[starts-with(., "${label}")]]/input`); await i.click({ clickCount: 3 }); await i.type(v); };
+    await fill('Quantity', '479'); await fill('Unit', 'cases'); await fill('Location', 'Co-op Andover'); await fill('Date', '27/08/2026');
+    await fill('Reference document', 'POD 55120'); await fill('Sales / customer order', 'SE186032');
+    await shot('09c-kde-add');
+    const [sv] = await page.$$('xpath/.//div[contains(@class,"sheet")]//button[.="Save"]'); await sv.click();
+    await new Promise(r => setTimeout(r, 800)); await shot('09d-kde-after');
+    console.log('typed POD counted:', (await page.evaluate(() => document.body.innerText)).includes('added by you'));
+  }
   await tab('Checks', '10-checks');
   // open a collapsed point, request info, then add information ourselves
   const rows = await page.$$('.frow:not(.open) .fhead');

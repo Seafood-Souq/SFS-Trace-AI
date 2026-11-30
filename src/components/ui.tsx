@@ -56,10 +56,10 @@ export const Sev = ({ s }: { s: Severity }) => <span className={'sev ' + s}>{s =
 
 export const size = (b: number) => (b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB');
 
-export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }) {
+export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean }) {
   return (
     <div className="modal" onClick={onClose}>
-      <div className="sheet" onClick={e => e.stopPropagation()}>
+      <div className="sheet" style={wide ? { maxWidth: 820 } : undefined} onClick={e => e.stopPropagation()}>
         <div className="hd"><h3 style={{ fontSize: 16 }}>{title}</h3><button className="link" onClick={onClose}>Close</button></div>
         <div className="bd">{children}</div>
         {footer && <div className="ft">{footer}</div>}

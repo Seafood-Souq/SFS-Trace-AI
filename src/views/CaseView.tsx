@@ -11,6 +11,7 @@ import { alnum, dateOnly, fmtDate, fmtN, fmtRange, variants } from '../lib/norma
 import { DropZone, Ext, Modal, Sev, size, useToast, copyText, type PickedFile } from '../components/ui';
 import { PdfView } from '../components/PdfView';
 import { ChecksTab, AttentionList, aiFindingsFor } from './Checks';
+import { KdesTab } from './Kdes';
 
 const fmtK = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n));
 
@@ -37,7 +38,7 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
   }, [busy]);
   const [toast, showToast] = useToast();
 
-  const m = useMemo(() => buildModel(c), [c.docs, c.parts]);
+  const m = useMemo(() => buildModel(c), [c.docs, c.parts, c.kdeEdits, c.userEvents, c.completedBy]);
   const t = useMemo(() => (c.lot ? runTrace(m, c.lot, [...c.aliases, ...(c.aiReview?.lot_aliases ?? [])]) : null), [m, c.lot, c.aliases, c.aiReview?.lot_aliases]);
   const findings = useMemo(() => (t ? runChecks(c, m, t) : []), [m, t, c.docs]);
   const aiFindings: Finding[] = useMemo(() => aiFindingsFor(c.aiReview, findings, m).list, [c.aiReview, findings, m]);
@@ -120,7 +121,7 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
       {tab === 'overview' && t && <Overview c={c} m={m} t={t} findings={allF} openDoc={openDoc} goChecks={(k?: string) => { setFocus(k); setTab('checks'); window.scrollTo({ top: 0 }); }} onReview={onReview} />}
       {tab === 'trace' && t && <TraceTab m={m} t={t} openDoc={openDoc} c={c} />}
       {tab === 'docs' && <DocsTab c={c} m={m} t={t} sel={docSel} setSel={setDocSel} onRetry={onRetry} onSkip={onSkip} onAddFiles={onAddFiles} />}
-      {tab === 'data' && t && <DataTab m={m} t={t} c={c} openDoc={openDoc} />}
+      {tab === 'data' && t && <KdesTab m={m} t={t} c={c} update={update} openDoc={openDoc} showToast={showToast} />}
       {tab === 'checks' && t && <ChecksTab findings={findings} c={c} m={m} onReview={onReview} focus={focus} act={{ onAsk: setAsk, onAddInfo: addInfo, setState, openDoc }} />}
       {tab === 'report' && t && <ReportTab c={c} m={m} t={t} findings={findings} update={update} showToast={showToast} />}
       {tab !== 'docs' && !t && c.lot === '' && null}
@@ -469,41 +470,6 @@ function Viewer({ d, part, page }: { d: Doc; part?: Part; page?: number }) {
 /* ================================================================== */
 /* KDE data                                                            */
 /* ================================================================== */
-
-function DataTab({ m, t, c, openDoc }: { m: Model; t: Trace; c: CaseMeta; openDoc: (id: string) => void }) {
-  const rows = useMemo(() => kdeRows(m, t), [m, t]);
-  const cov = coverage(rows);
-  const sea = useMemo(() => seafoodKdes(m, t), [m, t]);
-  const [cte, setCte] = useState<string>('all');
-  const shown = rows.filter(r => cte === 'all' || r.cte === cte);
-  return (
-    <div className="stack">
-      <div className="spread">
-        <div className="sub" style={{ maxWidth: 760 }}>Key data elements per critical tracking event, in the FSMA 204 sortable-spreadsheet layout. Empty cells are KDEs the documents do not give. Overall coverage <b>{cov.pct}%</b>.</div>
-        <button className="btn ghost sm" onClick={() => download(`${alnum(c.name)}_KDEs_${alnum(c.lot)}.csv`, '﻿' + kdeCsv(rows), 'text/csv')}>Download spreadsheet (.csv)</button>
-      </div>
-      <div className="chips">
-        <button className={'tag click ' + (cte === 'all' ? 'dark' : '')} onClick={() => setCte('all')}>All ({rows.length})</button>
-        {[...cov.by].map(([k, v]) => <button key={k} className={'tag click ' + (cte === k ? 'dark' : v.have / v.need > .8 ? 'green' : v.have / v.need > .5 ? 'amber' : 'red')} onClick={() => setCte(k)}>{k}: {v.rows} · {Math.round(v.have / v.need * 100)}%</button>)}
-      </div>
-      <div className="card tablewrap">
-        <table className="t">
-          <thead><tr><th>Event</th>{KDE_COLUMNS.map(k => <th key={k}>{k}</th>)}<th>Other</th></tr></thead>
-          <tbody>{shown.slice(0, 500).map(r => (
-            <tr key={r.recId}>
-              <td className="small"><b>{r.cte}</b><div className="muted">{r.level === 'shipment' ? 'container level' : r.level}</div></td>
-              {KDE_COLUMNS.map(k => { const v = r.values[k] ?? ''; const need = REQUIRED[r.cte].includes(k); return <td key={k} className="small" style={!v && need ? { background: 'var(--amber-bg)' } : undefined}>{k === 'Reference document' ? <button className="link" onClick={() => openDoc(r.docId)}>{v || 'open'}</button> : k === 'Date' ? fmtDate(v) : v}</td>; })}
-              <td className="small">{Object.entries(r.extra).map(([k, v]) => `${k}: ${v}`).join(' · ')}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-        {shown.length > 500 && <div className="small muted" style={{ padding: 10 }}>Showing 500 of {shown.length}. The download has all rows.</div>}
-      </div>
-      {sea.length > 0 && <div className="card pad"><h3>Other KDEs in the trace documents (species, catch area, gear, vessel, certification…)</h3>
-        <dl className="kv">{sea.slice(0, 80).map((k, i) => <React.Fragment key={i}><dt>{k.name}</dt><dd>{k.value} <button className="link" onClick={() => openDoc(k.docId)} style={{ fontWeight: 500 }}>· {m.docs.get(k.docId)?.extraction?.title?.slice(0, 40)}</button></dd></React.Fragment>)}</dl></div>}
-    </div>
-  );
-}
 
 /* ================================================================== */
 /* Checks                                                              */

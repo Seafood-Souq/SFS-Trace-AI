@@ -16,6 +16,12 @@ Each point on the Checks tab is one line, grouped by what it is about: where the
 - **Accept as is** records that the point is known and why.
 Answered and accepted points move to **Dealt with**, and the report lists them with your notes.
 
+## KDEs: fill and add events
+The KDEs tab lists every event by Critical Tracking Event (harvest, landing, receiving, transformation, packing, shipping, delivery), with the FSMA 204 KDEs. Missing required values show as amber **+ add**. Spreadsheet lines are grouped into one event per document, step, container or order, and day.
+- Click a row to correct a value or fill a gap. On a grouped event, the value applies to every line.
+- **+ Add event** records an event nobody sent a document for (for example a receipt or a POD), with the KDEs and the linking keys (container, seal, pallet/SSCC, PO, sales order, GRN, delivery note, vessel).
+What you type joins the trace at once, with no AI call: links, chain, quantities and checks update. Your values are marked as yours, and the CSV export has an "Entered by user" column. A delivery you confirm counts as proof of delivery. **Undo my changes** and **Remove event** take them back out.
+
 ## Demo reset
 **Clear all data** (top right) removes every trace, uploaded file, report edit and supplier profile from the browser and from the server's memory.
 

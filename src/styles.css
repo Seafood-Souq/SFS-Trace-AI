@@ -212,3 +212,11 @@ table.t td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:no
 .addinfo textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 11px;resize:vertical;font-family:inherit;font-size:13px}
 .addinfo textarea:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(23,166,234,.16)}
 @media (max-width:1000px){.hide-sm{display:none}.fbody{padding-left:16px}}
+
+/* KDE table */
+.ctehead{display:flex;align-items:center;gap:10px;margin:6px 2px 8px;font-size:14px}
+.ctehead.empty{border:1px dashed var(--line);border-radius:12px;padding:10px 14px;background:#FAFCFD;margin:0}
+table.kdet td.gap{background:var(--amber-bg);color:var(--amber);font-weight:700}
+table.kdet td.mine{color:var(--blue-d);font-weight:700}
+table.kdet tr.click:hover td.gap{background:#FCEFD2}
+table.kdet td{max-width:220px}

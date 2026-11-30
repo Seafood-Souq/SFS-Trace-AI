@@ -1,5 +1,5 @@
 // Trace engine: records -> links -> forward/backward trace -> shipments and stages. Plain code, no AI.
-import type { CaseMeta, Doc, Extraction, Ident, Part, Rec, RefKind, Stage, XRef, XSheetTable, EventType, RowField } from './types';
+import type { CaseMeta, Doc, Extraction, Ident, Part, Rec, RefKind, Stage, XRef, XSheetTable, EventType, RowField, KdeEntry } from './types';
 import { STAGE_ORDER } from './types';
 import { alnum, variants, fold, isContainer, lotMatches, isoDate, num, uomGroup, dateOnly } from './normalize';
 import { cellText } from './sheets';
@@ -175,6 +175,46 @@ function sheetRecords(doc: Doc, part: Part, tables: XSheetTable[], id: () => str
 }
 
 /* ------------------------------------------------------------------ */
+/* Values typed by the user                                            */
+/* ------------------------------------------------------------------ */
+
+export const USER_DOC = 'user-entered';
+const EVENT_OF: Partial<Record<Stage, EventType>> = {
+  source: 'harvest', raw_receipt: 'receive', production: 'transform', packing: 'pack', factory_dispatch: 'ship', transport: 'ship',
+  warehouse_receipt: 'receive', warehouse_stock: 'store', warehouse_dispatch: 'dispatch', customer_delivery: 'deliver',
+};
+const ENTRY_KIND: Partial<Record<keyof KdeEntry, RefKind>> = {
+  container: 'container', seal: 'seal', pallet: 'pallet', sscc: 'sscc', po: 'po', so: 'so', grn: 'grn', delivery_note: 'delivery_note', reference: 'other',
+};
+
+/** Put typed values onto a record. Only fields the user filled change; the rest stay as read from the document. */
+export function applyEntry(r: Rec, e: KdeEntry, meta: { by?: string; at: string; added?: boolean }) {
+  const fields: (keyof KdeEntry)[] = [];
+  const has = (k: keyof KdeEntry) => { const v = (e[k] ?? '').trim(); if (v) fields.push(k); return v; };
+  const lot = has('lot');
+  if (lot) r.lots = lot.split(/[,;]+/).map(x => x.trim()).filter(Boolean).map(code => ({ code, norm: alnum(code), qty: num(e.quantity), uom: e.unit || r.uom }));
+  const v = (k: keyof KdeEntry) => has(k) || undefined;
+  r.product = v('product') ?? r.product;
+  const q = v('quantity'); if (q !== undefined && num(q) !== undefined) r.qty = num(q);
+  r.uom = v('unit') ?? r.uom;
+  r.party = v('location') ?? r.party;
+  r.counterparty = v('counterparty') ?? r.counterparty;
+  const d = v('date'); if (d) r.date = isoDate(d) ?? d;
+  r.lotSource = v('lotSource') ?? r.lotSource;
+  r.vessel = v('vessel') ?? r.vessel;
+  const note = v('note'); if (note) r.note = [r.note, note].filter(Boolean).join(' · ');
+  for (const [k, kind] of Object.entries(ENTRY_KIND) as [keyof KdeEntry, RefKind][]) {
+    const val = has(k);
+    if (!val) continue;
+    // a typed value replaces the read value of the same kind
+    r.ids = r.ids.filter(i => i.kind !== kind);
+    for (const part of val.split(/[,;]+/).map(x => x.trim()).filter(Boolean)) { const id = ident(kind, part); if (id) r.ids.push(id); }
+  }
+  r.ids = dedupeIds(r.ids);
+  if (fields.length || meta.added) r.user = { by: meta.by, at: meta.at, fields: [...new Set(fields)], added: meta.added };
+}
+
+/* ------------------------------------------------------------------ */
 /* Model: records + indexes                                            */
 /* ------------------------------------------------------------------ */
 
@@ -200,6 +240,17 @@ export function buildModel(c: CaseMeta): Model {
     if (sig.has(k)) { copies.set(d.id, sig.get(k)!); continue; }
     sig.set(k, d.id);
     recs.push(...docRecords(d, parts.get(d.id)));
+  }
+  // values the user typed: corrections first, then whole events nobody sent a document for
+  for (const r of recs) { const e = c.kdeEdits?.[r.id]; if (e) applyEntry(r, e, { by: e.by, at: e.at }); }
+  if (c.userEvents?.length) {
+    docs.set(USER_DOC, { id: USER_DOC, name: 'Entered by you', partKind: 'text', status: 'done', size: 0, mime: 'text/plain',
+      extraction: { doc_type: 'other', title: 'Entered by you', issuer: c.completedBy, readable: 'yes', summary: 'Key data elements typed in SFS Trace.' } });
+    for (const u of c.userEvents) {
+      const r: Rec = { id: 'user:' + u.id, docId: USER_DOC, src: 'event', stage: u.stage, event: EVENT_OF[u.stage], lots: [], ids: [] };
+      applyEntry(r, u.values, { by: u.by, at: u.at, added: true });
+      recs.push(r);
+    }
   }
   const byId = new Map(recs.map(r => [r.id, r]));
   const tokenIndex = new Map<string, Set<string>>();
@@ -430,7 +481,8 @@ function buildShipments(m: Model, hits: Map<string, Hit>, isTarget: (c: string) 
       for (const r of m.recs) {
         const dt = m.docs.get(r.docId)?.extraction?.doc_type;
         if (dt !== 'delivery_note_pod' && r.stage !== 'customer_delivery') continue;
-        if (r.ids.some(i => variants(i.value).some(v => toks.has(v)))) { o.pod = o.pod || dt === 'delivery_note_pod'; if (!o.podDocs.includes(r.docId)) o.podDocs.push(r.docId); }
+        // a delivery the user confirmed counts as proof of delivery (marked as theirs)
+        if (r.ids.some(i => variants(i.value).some(v => toks.has(v)))) { o.pod = o.pod || dt === 'delivery_note_pod' || (!!r.user?.added && r.stage === 'customer_delivery'); if (!o.podDocs.includes(r.docId)) o.podDocs.push(r.docId); }
       }
     }
     s.orders = [...orders.values()].map(({ perDoc, ...o }) => o).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
