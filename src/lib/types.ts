@@ -305,6 +305,8 @@ export interface CaseMeta {
   findingStates?: Record<string, FindingState>;
   kdeEdits?: Record<string, KdeEntry & { by?: string; at: string }>;   // record id -> corrected values
   userEvents?: UserEvent[];
+  kdeDecisions?: Record<string, { value: string; unit?: string; by?: string; at: string }>;   // event|line|key -> value a person confirmed or chose
+  kdeAi?: import('./kevents').AiKdeReview;                         // AI check of the KDE events
   standard?: 'auto' | 'fsma' | 'gdst_wild' | 'gdst_farm';   // KDE standard; auto = by commodity
   blocked?: string;            // reading paused: daily quota or credits ran out
   readStarted?: string;

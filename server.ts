@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { ingest, store } from './server/ingest';
-import { aiStatus, extractPart, friendlyError, review, usageTotals } from './server/gemini';
+import { aiStatus, extractPart, friendlyError, kdeCheck, review, usageTotals } from './server/gemini';
 import { limiterStatus } from './server/limiter';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -13,6 +13,7 @@ const PROD = process.env.NODE_ENV === 'production';
 
 const app = express();
 app.use('/api/review', express.json({ limit: '20mb' }));
+app.use('/api/kde-check', express.json({ limit: '20mb' }));
 app.use('/api/extract', express.json({ limit: '2mb' }));
 
 /* ---- background jobs: Gemini on a long scan can take minutes, so the browser polls ---- */
@@ -79,6 +80,13 @@ app.post('/api/review', (req, res) => {
   if (!aiStatus().ready) return res.status(400).json({ error: 'No Gemini API key.' });
   const payload = JSON.stringify(req.body ?? {});
   const jobId = runJob(async () => { const r = await review(payload); return { result: r.review, model: r.model, usage: r.usage }; });
+  res.json({ jobId });
+});
+
+app.post('/api/kde-check', (req, res) => {
+  if (!aiStatus().ready) return res.status(400).json({ error: 'No Gemini API key.' });
+  const payload = JSON.stringify(req.body ?? {});
+  const jobId = runJob(async () => { const r = await kdeCheck(payload); return { result: r.result, model: r.model, usage: r.usage }; });
   res.json({ jobId });
 });
 

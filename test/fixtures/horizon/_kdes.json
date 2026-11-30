@@ -1,0 +1,15 @@
+{
+  "items": [
+    { "event": "8utwtm", "key": "x:productForm", "value": "Whole round skipjack, frozen", "status": "ok", "why": "The jetty reports log whole skipjack received frozen from the vessels.", "doc": "Jetty reports Nov 2025" },
+    { "event": "8utwtm", "key": "x:landingAuth", "status": "missing", "why": "Ask Horizon for the landing authorization or landing declaration numbers for these trips." },
+    { "event": "1vu3o52", "key": "x:prodMethod", "value": "Wild-caught, marine", "status": "ok", "why": "Pole and line catch in FAO 51 on a catch certificate.", "doc": "Maldives catch certificate MVMOFA2026/01045" },
+    { "event": "1vu3o52", "key": "x:harvestCert", "status": "missing", "why": "The product is sold as MSC, but no MSC fishery certificate is in the documents. Ask Horizon for it." },
+    { "event": "1vk3z3a", "key": "x:productForm", "value": "Canned chunks in brine (3100 g pouch)", "status": "ok", "why": "From the product name and the movement register.", "doc": "Product Movement Register - MJC3CM 0102U" },
+    { "event": "4mbpde", "key": "x:productForm", "value": "Canned chunks in brine (3100 g pouch)", "status": "ok", "doc": "Packing list P03/26, container MSNU1545659" },
+    { "event": "1i9ppeh", "key": "x:coc", "status": "missing", "why": "Bretts stores and dispatches the goods; ask whether they hold MSC chain of custody or are exempt as a storage-only site." }
+  ],
+  "notes": [
+    { "event": "1vu3o52", "note": "The catch certificate lists three vessels for one certificate; the jetty reports link two of them to raw lots 350J25 and 359K25." },
+    { "event": "4mbpde", "note": "The container holds four lots; 389 of the 1,172 cases are this lot." }
+  ]
+}

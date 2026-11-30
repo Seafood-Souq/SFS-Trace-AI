@@ -1,5 +1,6 @@
 // Upload -> unpack -> read each document with Gemini -> profiles. Runs in the browser, calls the server.
 import type { AiReview, CaseMeta, Doc, Extraction, Part, Profile } from './types';
+import type { AiKdeReview } from './kevents';
 import { getFile, putFile } from './store';
 import { alnum } from './normalize';
 
@@ -84,6 +85,20 @@ export async function runReview(payload: any): Promise<AiReview> {
   if (!r.ok) throw new Error(j.error ?? 'Review failed');
   const done = await poll(j.jobId);
   return { ...done.result, at: new Date().toISOString(), model: done.model, usage: done.usage };
+}
+
+/** AI check of the KDE events: works out what each event's KDEs should be. The result is kept on the case. */
+export async function checkKdes(c: CaseMeta): Promise<AiKdeReview> {
+  const { buildModel, runTrace, cleanAliases } = await import('./engine');
+  const { stdFor } = await import('./standards');
+  const { buildEvents, aiKdePayload, aiSig } = await import('./kevents');
+  const m = buildModel(c); const t = runTrace(m, c.lot, [...c.aliases, ...cleanAliases(m, c.aiReview?.lot_aliases ?? [])]);
+  const std = stdFor(c, m, t); const evs = buildEvents(c, m, t, std);
+  const r = await fetch('/api/kde-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(aiKdePayload(c, m, t, std, evs)) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error ?? 'KDE check failed');
+  const done = await poll(j.jobId);
+  return { at: new Date().toISOString(), model: done.model, usage: done.usage, sig: aiSig(evs), items: done.result?.items ?? [], notes: done.result?.notes ?? [] };
 }
 
 /** Context passed to Gemini with each document: the lot being traced, codes seen so far, supplier profiles. */

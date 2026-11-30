@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { Extraction, Part } from '../src/lib/types';
 import { sheetPreview } from '../src/lib/sheets';
 import { backOff, paced, rateInfo } from './limiter';
-import { EXTRACTION_SCHEMA, EXTRACTION_SYSTEM, REVIEW_SCHEMA, extractionPrompt, reviewPrompt } from './prompts';
+import { EXTRACTION_SCHEMA, EXTRACTION_SYSTEM, KDE_SCHEMA, REVIEW_SCHEMA, extractionPrompt, kdePrompt, reviewPrompt } from './prompts';
 
 const key = process.env.GEMINI_API_KEY ?? process.env.API_KEY ?? '';
 const ai = key
@@ -203,6 +203,15 @@ export async function review(payload: string): Promise<{ review: any; model: str
   }
   const { json, model, usage } = await generate([{ role: 'user', parts: [{ text: reviewPrompt(payload) }] }], REVIEW_SCHEMA, { maxOut: 16384 });
   return { review: json, model, usage };
+}
+
+export async function kdeCheck(payload: string): Promise<{ result: any; model: string; usage?: Usage }> {
+  if (MOCK_DIR && !ai) {
+    const f = path.join(MOCK_DIR, '_kdes.json');
+    return { result: fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { items: [] }, model: 'mock' };
+  }
+  const { json, model, usage } = await generate([{ role: 'user', parts: [{ text: kdePrompt(payload) }] }], KDE_SCHEMA, { maxOut: 16384 });
+  return { result: json, model, usage };
 }
 
 function mockFor(part: Part): Extraction {

@@ -5,7 +5,7 @@ import type { Model, Trace, Shipment } from './engine';
 import { alnum, fmtDate, fmtN, isContainer, lotMatches, uomGroup, variants, dateOnly } from './normalize';
 import { buildTimeline, timelineFindings } from './timeline';
 import { stdFor } from './standards';
-import { kdeSummary } from './kde';
+import { buildEvents, eventCoverage, eventsText } from './kevents';
 
 let n = 0;
 export const findingKey = (title: string) => title.toLowerCase().replace(/\d[\d,.]*/g, '#').replace(/\s+/g, ' ').trim();
@@ -345,11 +345,11 @@ export function runChecks(c: CaseMeta, m: Model, t: Trace): Finding[] {
   /* --- key data elements against the standard for this commodity --- */
   try {
     const sd = stdFor(c, m, t);
-    const ks = kdeSummary(m, t, sd);
-    const weak = ks.gaps.filter(g => g.missing.length);
-    if (weak.length) out.push(F({ sev: ks.pct < 50 ? 'major' : 'minor', title: `${sd.short} KDEs: ${ks.pct}% of required data found`,
-      detail: `Checked against ${sd.name}${sd.auto ? ` (${sd.why})` : ''}. Fill the gaps on the KDEs tab or ask the supplier.`,
-      items: weak.map(g => `${g.cte} (${g.pct}%): ${g.missing.slice(0, 8).join(', ')}${g.missing.length > 8 ? '…' : ''}`), docs: [], cat: 'documents' }));
+    const cov = eventCoverage(buildEvents(c, m, t, sd, c.kdeAi), sd);
+    const weak = cov.order.map(k => ({ k, v: cov.by.get(k)! })).filter(x => x.v.missing.size || x.v.doubts);
+    if (weak.length) out.push(F({ sev: cov.pct < 50 ? 'major' : 'minor', title: `${sd.short} KDEs: ${cov.pct}% of required data found${cov.doubts ? `, ${cov.doubts} values to confirm` : ''}`,
+      detail: `Checked against ${sd.name}${sd.auto ? ` (${sd.why})` : ''}. Confirm or fill them on the KDEs tab, or use "Request missing data" there to ask each supplier.`,
+      items: weak.map(({ k, v }) => { const miss = [...v.missing.entries()].sort((a, b) => b[1] - a[1]).map(([l]) => l); return `${k} (${v.need ? Math.round(v.have / v.need * 100) : 0}%${v.doubts ? `, ${v.doubts} to confirm` : ''})${miss.length ? ': ' + miss.slice(0, 8).join(', ') + (miss.length > 8 ? '…' : '') : ''}`; }), docs: [], cat: 'documents' }));
   } catch { /* best effort */ }
 
   /* --- the sequence of events --- */

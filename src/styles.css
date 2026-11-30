@@ -244,3 +244,42 @@ button.stage:hover{box-shadow:0 4px 14px rgba(20,40,58,.10);transform:translateY
 
 .stdbar{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
 .stdbar select{padding:7px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;background:#fff}
+
+/* KDE event cards */
+.kpibar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:15px}
+.evcard{padding:0;overflow:hidden}
+.evhead{display:flex;gap:14px;align-items:center;padding:14px 18px;cursor:pointer}
+.evhead:hover{background:#FAFBFC}
+.evhead .cte{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#fff;background:#2F4A63;border-radius:6px;padding:4px 8px;white-space:nowrap}
+.evtitle{font-weight:700;font-size:14.5px}
+.evscore{min-width:190px;text-align:right}
+.evscore .bar{height:6px;background:#EEF1F4;border-radius:4px;overflow:hidden;margin-bottom:4px}
+.evscore .bar i{display:block;height:100%;border-radius:4px}
+.chev{color:var(--muted);width:14px}
+.evbody{padding:4px 18px 16px;border-top:1px solid var(--line)}
+.kdegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-top:12px}
+.kitem{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#fff}
+.kitem.doubt{border-color:var(--amber-border);background:var(--amber-bg)}
+.kitem.missing{border-style:dashed}
+.kitem.user{border-color:#BFD7F2;background:#F4F9FF}
+.kitem.na{opacity:.7}
+.klabel{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.kvalue{display:flex;gap:7px;align-items:baseline;margin-top:3px;font-size:13.5px}
+.kv{font-weight:600;word-break:break-word}
+.kicon{font-weight:800;width:14px;text-align:center}
+.kicon.ok,.kicon.user{color:var(--green)} .kicon.doubt{color:var(--amber)} .kicon.missing{color:var(--red)}
+.ksrc{font-size:11.5px;color:var(--muted);margin-top:3px}
+.kwhy{font-size:12px;margin-top:5px;color:#5A4200;line-height:1.4}
+.krej{margin-top:4px}
+.krej s{color:#8A96A3}
+table.lines td{vertical-align:middle}
+.lcell{border:1px solid transparent;background:none;font:inherit;font-size:12.5px;padding:3px 6px;border-radius:6px;cursor:pointer;text-align:left}
+.lcell:hover{border-color:var(--line);background:#F6F8FA}
+.lcell.doubt{background:var(--amber-bg);border-color:var(--amber-border)}
+.lcell.missing{color:var(--amber);font-weight:600}
+.lcell.user{background:#F4F9FF}
+.mailtext{width:100%;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical;box-sizing:border-box}
+.missrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px}
+.mchip{border:1px solid var(--red-border);background:var(--red-bg);color:var(--red-d);border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.mchip.opt{border-color:var(--line);background:#fff;color:var(--muted)}
+.mchip:hover{filter:brightness(.97)}

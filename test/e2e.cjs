@@ -35,20 +35,19 @@ const walk = d => fs.readdirSync(d).flatMap(f => { const p = path.join(d, f); re
   const [d] = await page.$$('xpath/.//div[contains(@class,"docitem")][.//div[contains(., "Bretts transaction")]]');
   if (d) { await d.click(); await shot('08-doc-sheet'); }
   await tab('KDEs', '09-kdes');
-  // fill a gap on an existing row, then add an event nobody sent a document for
-  const kr = await page.$$('table.kdet tr.click');
-  if (kr[0]) { await kr[0].click(); await shot('09b-kde-edit'); const [cx] = await page.$$('xpath/.//div[contains(@class,"sheet")]//button[.="Cancel"]'); await cx.click(); }
-  let adds = await page.$$('xpath/.//div[contains(@class,"ctehead")][.//b[.="Delivery"]]//button');
-  if (!adds.length) adds = (await page.$$('xpath/.//div[contains(@class,"ctehead")][.//b[.="Receiving"]]//button')).slice(-1);   // GDST layout
-  if (adds[0]) {
-    await adds[0].click();
-    const fill = async (labels, v) => { for (const label of [].concat(labels)) { const [i] = await page.$$(`xpath/.//div[contains(@class,"sheet")]//div[contains(@class,"field")][label[starts-with(., "${label}")]]/input`); if (i) { await i.click({ clickCount: 3 }); await i.type(v); return; } } throw new Error('no field ' + labels); };
-    await fill(['Quantity', 'Weight or quantity'], '479'); await fill(['Unit', 'Unit of measure'], 'cases'); await fill(['Location', 'Receiving location'], 'Co-op Andover'); await fill(['Date', 'Receive date'], '27/08/2026');
-    await fill('Reference document', 'POD 55120'); await fill('Sales / customer order', 'SE186032');
+  // KDE event cards: AI check, confirm a flagged value, supplier request, add an event no document covers
+  const click = async (xp) => { const [el] = await page.$$('xpath/' + xp); if (el) { await el.click(); await new Promise(r => setTimeout(r, 500)); } return !!el; };
+  await click('.//button[contains(., "Check with AI")]'); await page.waitForFunction(() => /Checked by AI|AI check failed/.test(document.body.innerText), { timeout: 60000 }).catch(() => {});
+  await shot('09-kdes-checked');
+  console.log('to confirm before:', await page.evaluate(() => document.querySelectorAll('.kitem.doubt').length));
+  if (await click('.//div[contains(@class,"kitem") and contains(@class,"doubt")]//button[.="Confirm"]')) console.log('to confirm after:', await page.evaluate(() => document.querySelectorAll('.kitem.doubt').length));
+  if (await click('.//button[contains(., "Request missing data")]')) { await shot('09b-request'); await click('.//div[contains(@class,"sheet")]//button[.="Close"]'); }
+  if (await click('(.//div[contains(@class,"ctehead") and contains(@class,"empty")]//button)[1]')) {
+    const [d] = await page.$$('xpath/.//div[contains(@class,"sheet")]//input[starts-with(@placeholder, "e.g. 12/11/2026")]'); if (d) await d.type('27/08/2026');
+    const [so] = await page.$$('xpath/.//div[contains(@class,"sheet")]//div[contains(@class,"field")][label[.="Sales / customer order"]]/input'); if (so) await so.type('SE186032');
     await shot('09c-kde-add');
-    const [sv] = await page.$$('xpath/.//div[contains(@class,"sheet")]//button[.="Save"]'); await sv.click();
-    await new Promise(r => setTimeout(r, 800)); await shot('09d-kde-after');
-    console.log('typed POD counted:', (await page.evaluate(() => document.body.innerText)).includes('added by you'));
+    await click('.//div[contains(@class,"sheet")]//button[.="Add event"]'); await shot('09d-kde-after');
+    console.log('typed POD counted:', (await page.evaluate(() => document.body.innerText)).includes('Added by you'));
   }
   await tab('Checks', '10-checks');
   // open a collapsed point, request info, then add information ourselves

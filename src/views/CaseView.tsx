@@ -5,6 +5,7 @@ import { buildModel, runTrace, cleanAliases, USER_DOC, type Model, type Trace, t
 import { runChecks } from '../lib/checks';
 import { kdeRows, kdeCsv, missingOf, type KdeRow } from '../lib/kde';
 import { stdFor } from '../lib/standards';
+import { buildEvents, eventsCsv } from '../lib/kevents';
 import { buildReport, exportDocx, download, reviewPayload } from '../lib/report';
 import { getFile } from '../lib/store';
 import { health, type Pace } from '../lib/pipeline';
@@ -245,7 +246,8 @@ function StagePanel({ st, c, m, t, openDoc, goKdes, onClose }: { st: Stage; c: C
   const std = useMemo(() => stdFor(c, m, t), [m, t, c.standard]);
   const cte = std.cteOfStage(st);
   const rows = useMemo(() => kdeRows(m, t, std).filter(r => r.stage === st), [m, t, st, std]);
-  const gaps = rows.reduce((a, r) => a + missingOf(r, std).length, 0);
+  const evs = useMemo(() => buildEvents(c, m, t, std, c.kdeAi).filter(e => e.stage === st || (st === 'transport' && e.stage === 'factory_dispatch') || (st === 'packing' && e.stage === 'production')), [m, t, std, st, c.kdeAi, c.kdeDecisions]);
+  const gaps = evs.reduce((a, e) => a + (e.need - e.have), 0);
   const docName = (d: string) => m.docs.get(d)?.extraction?.title ?? m.docs.get(d)?.name ?? d;
   return (
     <div className="stagepanel">
@@ -618,7 +620,7 @@ function ReportTab({ c, m, t, findings, update, showToast }: { c: CaseMeta; m: M
         <div className="sub">Filled in from the documents. Edit anything before exporting; your edits are kept.</div>
         <div className="row">
           {c.reportEdits && Object.keys(c.reportEdits).length > 0 && <button className="link" onClick={() => update(x => ({ ...x, reportEdits: {} }))}>Reset to document values</button>}
-          <button className="btn ghost sm" onClick={() => { const sd = stdFor(c, m, t); download(`${alnum(c.name)}_KDEs.csv`, '\ufeff' + kdeCsv(kdeRows(m, t, sd), sd), 'text/csv'); }}>KDE spreadsheet (.csv)</button>
+          <button className="btn ghost sm" onClick={() => { const sd = stdFor(c, m, t); download(`${alnum(c.name)}_KDEs.csv`, '\ufeff' + eventsCsv(buildEvents(c, m, t, sd, c.kdeAi), sd, id => m.docs.get(id)?.extraction?.title ?? id), 'text/csv'); }}>KDE spreadsheet (.csv)</button>
           <button className="btn sm" onClick={async () => { const b = await exportDocx(`${c.name} · lot ${c.lot}`, fields, findings, c.aiReview); download(`Traceability summary report – ${c.lot.replace(/[^\w-]+/g, '_')}.docx`, b); showToast('Report downloaded'); }}>Download report (.docx)</button>
         </div>
       </div>

@@ -114,3 +114,36 @@ Be precise and conservative. Use the numbers given; do not invent. British Engli
 TRACE JSON:
 ${payload}`;
 }
+
+/* ---------------- KDE check: make sense of the values per event ---------------- */
+export const KDE_SCHEMA = obj({
+  items: arr(obj({
+    event: S('event id as given'), line: S('line id as given, empty for event-level KDEs'), key: S('KDE key as given'),
+    value: S('the value to use; omit when nothing in the documents supports one'), status: { type: 'string', enum: ['ok', 'doubt', 'missing'] },
+    why: S('one short sentence for the person checking'), doc: S('title of the document the value comes from'),
+  }, ['event', 'key', 'status'])),
+  notes: arr(obj({ event: S(), note: S('one or two sentences about the event as a whole, only if useful') }, ['event', 'note'])),
+}, ['items']);
+
+export function kdePrompt(payload: string) {
+  return `You check the key data elements (KDEs) of a food traceability trace, event by event, the way an experienced traceability auditor would.
+
+You get, per Critical Tracking Event, each KDE with the value picked by rules, other values the documents give, values the rules rejected (with the reason), and a short description of every document.
+
+For each KDE that is not settled, decide what the right value is and how sure you are. Think about what physically happens at that event:
+- Fishing / landing / transshipment: the fish is raw (whole, gutted, frozen, chilled). A product form or product name of a canned or processed item belongs to processing, not here. Weights are of fish caught or landed, not of packed product. The landing location is a port or jetty; the fishing location is a catch area. Vessel data is about the fishing vessel, never the cargo ship that carried the container.
+- Processing: product form, production and expiry dates, the processing site.
+- Shipping / receiving: the location is a site of the company handling the goods; ship-to / received-from is the other company; dates are of the movement, not of an invoice.
+- A ministry, authority or certification body issues documents; it is not where an event happened and does not own the product.
+- A chain-of-custody code belongs to the company that holds it; a code printed by one company does not prove another holds one.
+- Species can be written in different ways (common name, scientific name, ASFIS code); the same species is not a conflict.
+
+Rules for your answer:
+- Only give a value that a document supports (directly, or by clear inference such as product form "whole round, frozen" for a landing log of frozen whole skipjack). Name the document in "doc". Never invent registration numbers, IDs, authorizations or certificates.
+- status "ok" = the value is right for this event; "doubt" = plausible but a person should confirm (say why); "missing" = nothing in the documents supports a value (say what is needed, e.g. "Ask Horizon for the vessel's national registration number").
+- Do not bring back a value the rules rejected unless the reason is plainly wrong; if so, explain.
+- Skip KDEs whose value is clearly right; keep "why" short and specific.
+
+DATA:
+${payload}`;
+}

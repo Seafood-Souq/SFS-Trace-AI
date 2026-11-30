@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CaseMeta, Doc, Part, Profile } from './lib/types';
 import { loadCases, saveCases, loadProfiles, saveProfiles, loadSettings, saveSettings, deleteFiles, clearAll } from './lib/store';
 import { Modal } from './components/ui';
-import { docsFor, extractOne, guessLot, health, hintsFor, readOrder, runReview, updateProfiles, uploadFile } from './lib/pipeline';
+import { checkKdes, docsFor, extractOne, guessLot, health, hintsFor, readOrder, runReview, updateProfiles, uploadFile } from './lib/pipeline';
 import { buildModel, runTrace } from './lib/engine';
 import { runChecks } from './lib/checks';
 import { reviewPayload } from './lib/report';
@@ -42,6 +42,9 @@ export default function App() {
       const m = buildModel(c); const t = runTrace(m, c.lot, c.aliases); const f = runChecks(c, m, t);
       const r = await runReview(reviewPayload(c, m, t, f));
       update(cid, x => ({ ...x, aiReview: r }));
+      // then make sense of the KDEs per event (uses the lot aliases the review found)
+      const c2 = casesRef.current.find(x => x.id === cid);
+      if (c2) checkKdes(c2).then(k => update(cid, x => ({ ...x, kdeAi: k })), e => update(cid, x => ({ ...x, kdeAi: { at: new Date().toISOString(), sig: '', items: [], error: String(e?.message ?? e) } })));
     } catch (e: any) {
       update(cid, x => ({ ...x, aiReview: { at: new Date().toISOString(), narrative: '', findings: [], report_check: [], error: String(e?.message ?? e) } }));
     }

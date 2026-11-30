@@ -58,9 +58,17 @@ Production: `npm run build && npm start`.
 - `src/views/*`: the screens. Traces, profiles and file copies are kept in the browser (localStorage + IndexedDB).
 
 ## Testing without a key
-## KDE standard by commodity
+## KDEs: events that make sense
 
-The KDEs tab picks the standard from what the documents contain. Seafood (catch certificates, landing records, species, vessels, catch areas, or a fish/shellfish product) uses **GDST 1.2**. Wild-caught seafood gets the Fishing, Transshipment, Landing, Processing, Shipping and Receiving events. Farmed seafood gets Feed mill, Hatchery, Farm harvest, Processing, Shipping and Receiving. Each event shows the GDST Basic Universal List KDEs: species, product form, vessel name / registration / IMO / flag, catch area, gear, production method, fishing / landing / transshipment authorization, harvest and chain-of-custody certification, human welfare policy, and so on. Everything else uses **FSMA 204**. The choice can be overridden on the tab. Values that describe the catch or the product (species, catch area, gear…) may come from another linked document and are shown in italics. Certification KDEs count as required only when the product is sold as certified. The CSV export, the report's "Key data elements" section and a coverage check all follow the same standard. Gemini is asked to name seafood KDEs with the GDST names.
+The KDEs tab shows one card per real event: a catch, a landing, a production batch, a shipment, a receipt, a delivery. It doesn't show one row per document. Each KDE on a card is worked out from every document that mentions it:
+
+- **Candidates with sources.** Every value the documents give is collected with the document it came from. Equal values written differently count as the same: "Skipjack tuna" and "Skipjack (Katsuwonus pelamis)" are one species, and spreadsheet lines of one order are added up.
+- **Rules that know the events.** At fishing and landing the fish is raw, so canned or "prepared, preserved" product names and forms are not used, and nor are quantities in cases or pouches. A ministry or authority is never a location or owner, and a catch area is not a landing place. Vessel data comes only from catch and landing documents, never from a bill of lading, because that describes the cargo ship. A weight on a catch certificate issued for a processed export is flagged as possibly the export weight. A catch date after production is flagged. A delivery's receiving location is the customer. Rejected values stay visible as "not used", with the reason.
+- **AI check.** After reading, Gemini gets the events with their candidates and rejected values and decides what each KDE should be, with a short reason. It can work out values the documents imply, such as product form "whole round, frozen" from a landing log. Those values are always marked "to confirm". It never brings back a value the rules rejected. It runs automatically after the review, or with "Check with AI" (about 1 to 3 cents).
+- **People decide.** Doubtful values show why, with "Confirm" or "Use …" buttons. Any value can be changed. Missing KDEs are chips you click to fill in. Decisions are kept per event and override the documents. They are marked as yours in the CSV.
+- **Request missing data.** For each supplier, this writes one message listing the KDEs still missing or to confirm for the events that supplier handled, ready to copy or open in email. Replies can be uploaded to the trace like any document.
+
+The standard follows the commodity. Seafood uses **GDST 1.2**, with the wild-caught events (Fishing, Transshipment, Landing, Processing, Shipping, Receiving) or the farmed ones (Feed mill, Hatchery, Farm harvest, Processing, Shipping, Receiving) and the Basic Universal List KDEs. Everything else uses **FSMA 204**. The choice can be overridden on the tab. Certification KDEs count as required only when the product is sold as certified.
 
 ## Timeline, claims and QA
 
