@@ -39,3 +39,11 @@ export async function getFile(id: string): Promise<Blob | undefined> {
 export async function deleteFiles(ids: string[]) {
   try { const d = await db(); const tx = d.transaction('files', 'readwrite'); ids.forEach(i => tx.objectStore('files').delete(i)); } catch { /* ignore */ }
 }
+
+/** Demo reset: remove every trace, profile and stored file from this browser. */
+export async function clearAll() {
+  for (const k of [CASES, PROFILES]) { try { localStorage.removeItem(k); } catch { /* ignore */ } }
+  try { (await db()).close(); } catch { /* ignore */ }
+  dbp = null;
+  await new Promise<void>(res => { try { const r = indexedDB.deleteDatabase('sfs-trace-files'); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch { res(); } });
+}

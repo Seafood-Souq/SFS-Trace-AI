@@ -39,12 +39,16 @@ export function buildReport(c: CaseMeta, m: Model, t: Trace, findings: Finding[]
 
   const chain = t.stages.filter(s => s.recs.length).map(s => `${STAGE_LABEL[s.stage]}: ${s.lotQty !== undefined ? fmtN(s.lotQty) + ' ' + (s.lotUom ?? '') + ' of the lot' : s.qty !== undefined ? fmtN(s.qty) + ' ' + (s.uom ?? '') : '-'}${s.level === 'shipment' ? ' [container level only]' : ''}${s.dateFrom ? ', ' + fmtRange(dateOnly(s.dateFrom), dateOnly(s.dateTo)) : ''}`).join('\n');
 
-  const crit = findings.filter(f => f.sev === 'critical'), maj = findings.filter(f => f.sev === 'major');
-  const aiCrit = (ai?.findings ?? []).filter(f => f.sev === 'critical' || f.sev === 'major');
+  const st = c.findingStates ?? {};
+  const crit = findings.filter(f => f.sev === 'critical' && !st[f.key!]), maj = findings.filter(f => f.sev === 'major' && !st[f.key!]);
+  const aiCrit = (ai?.findings ?? []).filter(f => (f.sev === 'critical' || f.sev === 'major') && !st['ai:' + f.title.toLowerCase().replace(/\d[\d,.]*/g, '#').replace(/\s+/g, ' ').trim()]);
+  const dealt = [...findings, ...(ai?.findings ?? []).map(f => ({ ...f, key: 'ai:' + f.title.toLowerCase().replace(/\d[\d,.]*/g, '#').replace(/\s+/g, ' ').trim() }))]
+    .filter(f => f.sev !== 'ok' && st[(f as any).key]).map(f => { const x = st[(f as any).key]; return `${x.status === 'accepted' ? 'Accepted' : 'Information added'}: ${f.title}${x.note ? ' (' + x.note.replace(/\s+/g, ' ').slice(0, 200) + ')' : ''}`; });
   const ok = !crit.length && !t.breakAt;
   const summary = [
     t.breakAt ? `Lot traced at lot level up to ${STAGE_LABEL[t.breakAt].toLowerCase()}, where the lot code is no longer recorded; from there the trace is container-level.` : 'Lot traced at lot level through every stage found in the documents.',
     ...crit.map(f => `CRITICAL: ${f.title}.`), ...maj.map(f => `${f.title}.`), ...aiCrit.map(f => `${f.title} (AI review).`),
+    ...(dealt.length ? ['', 'Points dealt with:', ...dealt] : []),
   ].join('\n');
 
   const fields: ReportField[] = [
@@ -107,7 +111,8 @@ export async function exportDocx(title: string, fields: ReportField[], findings:
     children: text.split('\n').map(l => new Paragraph({ children: [new TextRun({ text: l, bold, size: 20, font: 'Arial' })] })),
   });
   const table = new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: fields.map(f => new TableRow({ children: [cell(f.label, true, true), cell(f.value || ' ')] })) });
-  const fl = [...findings.filter(f => f.sev !== 'ok'), ...(ai?.findings ?? []).map(f => ({ ...f, source: 'ai' as const }))];
+  const fl = [...findings.filter(f => f.sev !== 'ok'), ...(ai?.findings ?? []).map(f => ({ ...f, source: 'ai' as const }))]
+    .map(f => ({ ...f, detail: f.detail + ((f as any).items?.length ? ' ' + (f as any).items.slice(0, 20).join('; ') + '.' : '') }));
   const doc = new Document({
     sections: [{
       children: [

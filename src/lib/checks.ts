@@ -5,7 +5,11 @@ import type { Model, Trace, Shipment } from './engine';
 import { alnum, fmtDate, fmtN, isContainer, lotMatches, uomGroup, variants, dateOnly } from './normalize';
 
 let n = 0;
-const F = (f: Omit<Finding, 'id' | 'source'>): Finding => ({ ...f, id: 'r' + n++, source: 'rule' });
+export const findingKey = (title: string) => title.toLowerCase().replace(/\d[\d,.]*/g, '#').replace(/\s+/g, ' ').trim();
+const catFor = (t: string): Finding['cat'] =>
+  /\bfiles?\b|readable|could not be read|written two ways|bill of lading references/i.test(t) ? 'documents'
+  : /quantit|disagree|mass balance|still in the warehouse|differ by|off by/i.test(t) ? 'quantity' : 'break';
+const F = (f: Omit<Finding, 'id' | 'source'>): Finding => ({ cat: catFor(f.title), ...f, id: 'r' + n++, source: 'rule', key: findingKey(f.title) });
 
 const docName = (m: Model, id: string) => m.docs.get(id)?.extraction?.title || m.docs.get(id)?.name || id;
 const partyOf = (m: Model, recs: Rec[]) => {
@@ -25,11 +29,11 @@ export function runChecks(c: CaseMeta, m: Model, t: Trace): Finding[] {
 
   /* --- files that could not be used --- */
   const empty = c.docs.filter(d => d.status === 'empty');
-  if (empty.length) out.push(F({ sev: 'major', title: `${empty.length} file${empty.length > 1 ? 's' : ''} arrived empty`, detail: empty.map(d => d.name).join(', ') + '. These are 0 bytes, usually cloud files zipped before they downloaded. Ask for them again.', docs: empty.map(d => d.id) }));
+  if (empty.length) out.push(F({ sev: 'major', title: `${empty.length} file${empty.length > 1 ? 's' : ''} arrived empty`, detail: 'These files are 0 bytes, usually cloud (OneDrive / SharePoint) files that were zipped or sent before they downloaded. Ask for them again, or add them here if you have them.', items: empty.map(d => (d.path ? d.path + ' / ' : '') + d.name), docs: [], ask: { to: 'Sender', question: `These ${empty.length} files arrived empty (0 bytes). Please send them again:\n${empty.map(d => '- ' + d.name).join('\n')}` } }));
   const failed = c.docs.filter(d => d.status === 'failed' || d.status === 'unsupported');
-  if (failed.length) out.push(F({ sev: 'minor', title: `${failed.length} file${failed.length > 1 ? 's' : ''} could not be read`, detail: failed.map(d => `${d.name}: ${d.error ?? d.note ?? 'not supported'}`).join('; '), docs: failed.map(d => d.id) }));
+  if (failed.length) out.push(F({ sev: 'minor', title: `${failed.length} file${failed.length > 1 ? 's' : ''} could not be read`, detail: 'Retry them from the Documents tab, or convert them (old .doc to .docx, TIFF/GIF to PDF or JPG).', items: failed.map(d => `${d.name}: ${d.error ?? d.note ?? 'not supported'}`), docs: [] }));
   const partial = c.docs.filter(d => d.extraction && d.extraction.readable !== 'yes');
-  if (partial.length) out.push(F({ sev: 'minor', title: `${partial.length} document${partial.length > 1 ? 's were' : ' was'} only partly readable`, detail: partial.map(d => `${docName(m, d.id)}: ${d.extraction!.readability_note ?? d.extraction!.readable}`).join('; '), docs: partial.map(d => d.id) }));
+  if (partial.length) out.push(F({ sev: 'minor', title: `${partial.length} document${partial.length > 1 ? 's were' : ' was'} only partly readable`, detail: 'Values from these documents may be incomplete. Check them against the original.', items: partial.map(d => `${docName(m, d.id)}: ${d.extraction!.readability_note ?? d.extraction!.readable}`), docs: partial.map(d => d.id) }));
 
   /* --- lot found at all --- */
   if (!t.matchedCodes.length) {
@@ -286,13 +290,20 @@ export function runChecks(c: CaseMeta, m: Model, t: Trace): Finding[] {
   }
 
   /* --- missing links in the chain --- */
-  for (const s of realShips) {
-    if ((s.stages.factory_dispatch || s.stages.transport) && !s.stages.warehouse_receipt && !s.stages.customer_delivery && !s.stages.warehouse_dispatch)
-      out.push(F({ sev: 'major', title: `No receipt found for ${shipName(s)}`, detail: `Shipped (${s.docs.map(d => docName(m, d)).join(', ')}) but no goods receipt or warehouse record mentions it.`, impact: 'The trail stops at dispatch for this shipment.', docs: s.docs, ask: { to: 'Supply chain', question: `Please send the goods receipt note and warehouse transactions for ${shipName(s)}.` } }));
-  }
   const hasStage = (st: Stage) => t.stages.some(x => x.stage === st && x.recs.length);
-  if (c.direction !== 'backward' && hasStage('factory_dispatch') && !hasStage('warehouse_receipt') && !hasStage('customer_delivery'))
-    out.push(F({ sev: 'major', title: 'Trace stops at factory dispatch', detail: 'No receiving, warehouse or delivery documents link to the dispatched lot.', docs: [] }));
+  const noReceipt = realShips.filter(s => (s.stages.factory_dispatch || s.stages.transport) && !s.stages.warehouse_receipt && !s.stages.customer_delivery && !s.stages.warehouse_dispatch);
+  if (noReceipt.length) {
+    const all = c.direction !== 'backward' && !hasStage('warehouse_receipt') && !hasStage('customer_delivery');
+    out.push(F({
+      sev: 'major', stage: 'warehouse_receipt',
+      title: all ? 'Trace stops at dispatch: no receiving documents' : `No receipt found for ${noReceipt.length} shipment${noReceipt.length > 1 ? 's' : ''}`,
+      detail: all ? 'Nothing from the receiving side (goods receipt, warehouse records, delivery notes) links to the shipped lot.' : 'These shipments were dispatched, but no goods receipt or warehouse record mentions them.',
+      items: noReceipt.map(s => `${shipName(s)}: ${s.docs.map(d => docName(m, d)).slice(0, 3).join(', ')}`),
+      impact: 'The trail stops at dispatch: it cannot show where this stock went.',
+      docs: [...new Set(noReceipt.flatMap(s => s.docs))],
+      ask: { to: 'Supply chain / warehouse', question: `Please send the goods receipt note and warehouse transactions for: ${noReceipt.map(shipName).join(', ')}.` },
+    }));
+  }
   if (c.direction !== 'forward' && !hasStage('source') && !hasStage('raw_receipt') && !t.upstreamLots.length)
     out.push(F({ sev: 'minor', title: 'No source or raw-material evidence', detail: 'Nothing links the lot back to raw-material lots, a catch certificate or a farm.', docs: [] }));
 

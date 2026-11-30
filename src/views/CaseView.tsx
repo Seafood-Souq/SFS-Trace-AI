@@ -10,6 +10,7 @@ import { health, type Pace } from '../lib/pipeline';
 import { alnum, dateOnly, fmtDate, fmtN, fmtRange, variants } from '../lib/normalize';
 import { DropZone, Ext, Modal, Sev, size, useToast, copyText, type PickedFile } from '../components/ui';
 import { PdfView } from '../components/PdfView';
+import { ChecksTab, AttentionList, aiFindingsFor } from './Checks';
 
 const fmtK = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n));
 
@@ -39,13 +40,33 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
   const m = useMemo(() => buildModel(c), [c.docs, c.parts]);
   const t = useMemo(() => (c.lot ? runTrace(m, c.lot, [...c.aliases, ...(c.aiReview?.lot_aliases ?? [])]) : null), [m, c.lot, c.aliases, c.aiReview?.lot_aliases]);
   const findings = useMemo(() => (t ? runChecks(c, m, t) : []), [m, t, c.docs]);
-  const aiFindings: Finding[] = useMemo(() => (c.aiReview?.findings ?? []).map((f, i) => ({ id: 'ai' + i, sev: f.sev, title: f.title, detail: f.detail, impact: f.impact, docs: (f.docs ?? []).filter(d => m.docs.has(d)), source: 'ai', ask: f.ask_to && f.ask_question ? { to: f.ask_to, question: f.ask_question } : undefined })), [c.aiReview, m]);
+  const aiFindings: Finding[] = useMemo(() => aiFindingsFor(c.aiReview, findings, m).list, [c.aiReview, findings, m]);
   const allF = [...findings, ...aiFindings];
+  const states = c.findingStates ?? {};
+  const [focus, setFocus] = useState<string | undefined>();
 
   const counts = { total: c.docs.filter(d => d.status !== 'skipped').length, done: c.docs.filter(d => d.status === 'done').length, reading: c.docs.filter(d => d.status === 'reading').length, queued: c.docs.filter(d => d.status === 'queued').length, failed: c.docs.filter(d => d.status === 'failed').length };
   const pct = counts.total ? Math.round(((counts.done + c.docs.filter(d => ['failed', 'empty', 'unsupported'].includes(d.status)).length) / counts.total) * 100) : 0;
   const openDoc = (id: string) => { setDocSel(id); setTab('docs'); window.scrollTo({ top: 0 }); };
-  const crit = allF.filter(f => f.sev === 'critical').length, maj = allF.filter(f => f.sev === 'major').length;
+  const openF = allF.filter(f => !states[f.key!]);
+  const crit = openF.filter(f => f.sev === 'critical').length, maj = openF.filter(f => f.sev === 'major').length;
+  const setState = (key: string, st: import('../lib/types').FindingState | null) => update(x => {
+    const fs = { ...(x.findingStates ?? {}) };
+    if (st) fs[key] = { ...st, by: st.by ?? x.completedBy }; else delete fs[key];
+    return { ...x, findingStates: fs };
+  });
+  const addInfo = (f: Finding, text: string, files: PickedFile[]) => {
+    const out = [...files];
+    if (text) {
+      const who = c.completedBy || 'the user';
+      const body = `Information added by ${who} on ${new Date().toLocaleString('en-GB')} for the trace of lot ${c.lot}.\n\nPoint: ${f.title}\n${f.ask?.question ? 'Question: ' + f.ask.question + '\n' : ''}\nAnswer:\n${text}\n`;
+      const nm = `Added info - ${f.title.replace(/[^\w\s-]+/g, '').slice(0, 60).trim()}.txt`;
+      out.unshift({ file: new File([body], nm, { type: 'text/plain' }), path: 'Added by you' });
+    }
+    onAddFiles(out);
+    setState(f.key!, { status: 'answered', note: text || undefined, docIds: out.map(x => x.file.name), at: new Date().toISOString() });
+    showToast(out.length ? 'Added. Reading it now, the checks will update.' : 'Saved');
+  };
 
   const [lotDraft, setLotDraft] = useState(c.lot); const [aliasDraft, setAliasDraft] = useState(c.aliases.join(', '));
   useEffect(() => { setLotDraft(c.lot); setAliasDraft(c.aliases.join(', ')); }, [c.lot, c.aliases.join(',')]);
@@ -96,11 +117,11 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
 
       {!c.lot && tab !== 'docs' && <div className="note amber" style={{ marginBottom: 16 }}>{counts.done ? 'No lot code found yet. Type the lot to trace in the box above.' : 'The lot to trace will be picked up from the request email or the documents once they are read, or type it above.'}</div>}
 
-      {tab === 'overview' && t && <Overview c={c} m={m} t={t} findings={allF} openDoc={openDoc} goChecks={() => setTab('checks')} onReview={onReview} />}
+      {tab === 'overview' && t && <Overview c={c} m={m} t={t} findings={allF} openDoc={openDoc} goChecks={(k?: string) => { setFocus(k); setTab('checks'); window.scrollTo({ top: 0 }); }} onReview={onReview} />}
       {tab === 'trace' && t && <TraceTab m={m} t={t} openDoc={openDoc} c={c} />}
       {tab === 'docs' && <DocsTab c={c} m={m} t={t} sel={docSel} setSel={setDocSel} onRetry={onRetry} onSkip={onSkip} onAddFiles={onAddFiles} />}
       {tab === 'data' && t && <DataTab m={m} t={t} c={c} openDoc={openDoc} />}
-      {tab === 'checks' && t && <ChecksTab findings={findings} ai={aiFindings} c={c} m={m} openDoc={openDoc} onAsk={setAsk} onReview={onReview} />}
+      {tab === 'checks' && t && <ChecksTab findings={findings} c={c} m={m} onReview={onReview} focus={focus} act={{ onAsk: setAsk, onAddInfo: addInfo, setState, openDoc }} />}
       {tab === 'report' && t && <ReportTab c={c} m={m} t={t} findings={findings} update={update} showToast={showToast} />}
       {tab !== 'docs' && !t && c.lot === '' && null}
 
@@ -154,11 +175,10 @@ function Chain({ t }: { t: Trace }) {
   );
 }
 
-function Overview({ c, m, t, findings, openDoc, goChecks, onReview }: { c: CaseMeta; m: Model; t: Trace; findings: Finding[]; openDoc: (id: string) => void; goChecks: () => void; onReview: () => void }) {
+function Overview({ c, m, t, findings, openDoc, goChecks, onReview }: { c: CaseMeta; m: Model; t: Trace; findings: Finding[]; openDoc: (id: string) => void; goChecks: (key?: string) => void; onReview: () => void }) {
   const ships = t.shipments.filter(s => !s.key.startsWith('doc:'));
   const orders = new Map<string, boolean>(); ships.forEach(s => s.orders.forEach(o => orders.set(alnum(o.order), (orders.get(alnum(o.order)) ?? false) || o.pod)));
   const onHand = ships.reduce((a, s) => a + (s.onHand ?? 0), 0);
-  const top = findings.filter(f => f.sev === 'critical' || f.sev === 'major').slice(0, 6);
   const ai = c.aiReview;
   return (
     <div className="stack">
@@ -174,15 +194,12 @@ function Overview({ c, m, t, findings, openDoc, goChecks, onReview }: { c: CaseM
         <div className="kpi"><div className="v">{ships.length}</div><div className="l">shipments / containers</div></div>
         <div className="kpi"><div className="v">{orders.size ? `${[...orders.values()].filter(Boolean).length}/${orders.size}` : '–'}</div><div className="l">orders with proof of delivery</div></div>
         <div className="kpi"><div className="v">{ships.some(s => s.received !== undefined) ? fmtN(onHand) : '–'}</div><div className="l">still in warehouse {ships[0]?.uom ? `(${ships[0].uom})` : ''}</div></div>
-        <div className="kpi"><div className="v" style={{ color: findings.some(f => f.sev === 'critical') ? 'var(--red)' : 'inherit' }}>{findings.filter(f => f.sev === 'critical').length} / {findings.filter(f => f.sev === 'major').length}</div><div className="l">critical / major findings</div></div>
+        <div className="kpi"><div className="v" style={{ color: findings.some(f => f.sev === 'critical' && !c.findingStates?.[f.key!]) ? 'var(--red)' : 'inherit' }}>{findings.filter(f => f.sev === 'critical' && !c.findingStates?.[f.key!]).length} / {findings.filter(f => f.sev === 'major' && !c.findingStates?.[f.key!]).length}</div><div className="l">open critical / major points</div></div>
       </div>
       <div className="grid2">
         <div className="card pad">
-          <div className="spread"><h3 style={{ margin: 0 }}>What needs attention</h3><button className="link" onClick={goChecks}>All checks →</button></div>
-          <div className="stack" style={{ gap: 10, marginTop: 12 }}>
-            {top.map(f => <FindingCard key={f.id} f={f} m={m} openDoc={openDoc} compact />)}
-            {!top.length && <div className="sub">No critical or major findings.</div>}
-          </div>
+          <div className="spread"><h3 style={{ margin: 0 }}>What needs attention</h3><button className="link" onClick={() => goChecks()}>All checks →</button></div>
+          <div style={{ marginTop: 8 }}><AttentionList findings={findings} states={c.findingStates ?? {}} onOpen={k => goChecks(k)} /></div>
         </div>
         <div className="stack">
           <div className="card pad">
@@ -491,39 +508,6 @@ function DataTab({ m, t, c, openDoc }: { m: Model; t: Trace; c: CaseMeta; openDo
 /* ================================================================== */
 /* Checks                                                              */
 /* ================================================================== */
-
-function FindingCard({ f, m, openDoc, onAsk, compact }: { f: Finding; m: Model; openDoc: (id: string) => void; onAsk?: (a: { to: string; question: string }) => void; compact?: boolean }) {
-  return (
-    <div className={'finding ' + f.sev}>
-      <div className="ft"><Sev s={f.sev} />{f.title}{f.source === 'ai' && <span className="ai">AI review</span>}{f.stage && <span className="tag">{STAGE_LABEL[f.stage as Stage]}</span>}</div>
-      {f.detail && <div className="fd">{compact && f.detail.length > 260 ? f.detail.slice(0, 260) + '…' : f.detail}</div>}
-      {f.impact && <div className="fi"><b>In a recall:</b> {f.impact}</div>}
-      {(f.docs.length > 0 || (f.ask && onAsk)) && <div className="spread">
-        <div className="chips">{f.docs.slice(0, compact ? 3 : 8).map(d => <span key={d} className="tag click" onClick={() => openDoc(d)}>{(m.docs.get(d)?.extraction?.title ?? m.docs.get(d)?.name ?? d).slice(0, 44)}</span>)}{f.docs.length > (compact ? 3 : 8) && <span className="tag">+{f.docs.length - (compact ? 3 : 8)}</span>}</div>
-        {f.ask && onAsk && <button className="btn ghost sm" onClick={() => onAsk(f.ask!)}>Request from {f.ask.to.slice(0, 30)}</button>}
-      </div>}
-    </div>
-  );
-}
-
-function ChecksTab({ findings, ai, c, m, openDoc, onAsk, onReview }: { findings: Finding[]; ai: Finding[]; c: CaseMeta; m: Model; openDoc: (id: string) => void; onAsk: (a: { to: string; question: string }) => void; onReview: () => void }) {
-  const [showOk, setShowOk] = useState(false);
-  const rank = { critical: 0, major: 1, minor: 2, info: 3, ok: 4 } as const;
-  const list = [...findings, ...ai].sort((a, b) => rank[a.sev] - rank[b.sev]).filter(f => showOk || f.sev !== 'ok');
-  const okN = findings.filter(f => f.sev === 'ok').length;
-  return (
-    <div className="stack" style={{ gap: 10 }}>
-      <div className="spread">
-        <div className="sub">Rule checks run on the linked documents; <span className="ai">AI review</span> items come from Gemini cross-reading them.{c.aiReview?.at ? ` Reviewed ${new Date(c.aiReview.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.` : ''}</div>
-        <div className="row"><button className="link" onClick={() => setShowOk(!showOk)}>{showOk ? 'Hide' : 'Show'} {okN} passed</button><button className="btn ghost sm" onClick={onReview}>{c.aiReview?.at ? 'Run AI review again' : 'Run AI review'}</button></div>
-      </div>
-      {c.aiReview && !c.aiReview.at && !c.aiReview.error && <div className="note"><span className="spin" style={{ display: 'inline-block', verticalAlign: -3, marginRight: 8 }} />AI review running…</div>}
-      {c.aiReview?.error && <div className="note red">AI review failed: {c.aiReview.error}</div>}
-      {list.map(f => <FindingCard key={f.id} f={f} m={m} openDoc={openDoc} onAsk={onAsk} />)}
-      {!list.length && <div className="card pad sub">No findings.</div>}
-    </div>
-  );
-}
 
 function AskModal({ ask, lot, onClose, showToast }: { ask: { to: string; question: string }; lot: string; onClose: () => void; showToast: (s: string) => void }) {
   const [to, setTo] = useState(ask.to); const [q, setQ] = useState(ask.question);

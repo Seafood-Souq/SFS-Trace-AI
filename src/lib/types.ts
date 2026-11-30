@@ -255,7 +255,13 @@ export interface Finding {
   docs: string[];
   source: 'rule' | 'ai';
   ask?: { to: string; question: string };   // smart-form request
+  cat?: FindingCat;
+  items?: string[];            // affected files / shipments / pallets, shown as a list
+  key?: string;                // stable across re-runs, to remember what the user did with it
 }
+
+export type FindingCat = 'break' | 'quantity' | 'documents' | 'ai';
+export interface FindingState { status: 'answered' | 'accepted'; note?: string; by?: string; at: string; docIds?: string[] }
 
 export interface Profile {
   party: string;
@@ -283,6 +289,7 @@ export interface CaseMeta {
   aiReview?: AiReview;
   reportEdits?: Record<string, string>;
   autoName?: boolean;
+  findingStates?: Record<string, FindingState>;
   blocked?: string;            // reading paused: daily quota or credits ran out
   readStarted?: string;
   readFinished?: string;

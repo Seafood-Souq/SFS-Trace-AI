@@ -9,6 +9,16 @@ Digital traceability prototype. Drop in any set of trace documents: scanned or t
 4. **AI review (Gemini):** cross-reads the linked trace for anything the rules missed, compares a submitted trace report claim by claim, and writes a plain-English summary.
 5. **Outputs:** a traceability summary report filled in from the documents (WWFc020 fields; editable, exports to .docx), a KDE spreadsheet per Critical Tracking Event (FSMA 204 layout, .csv), smart-form requests for each gap, and supplier profiles that learn each company's lot-code format and are fed back into later readings.
 
+## Checks: request, add or accept
+Each point on the Checks tab is one line, grouped by what it is about: where the trace breaks, quantities and stock, documents, and extra points from the AI review. Click a point to see the detail, the affected items and the evidence. Then:
+- **Request from …** drafts a short email asking for exactly what is missing.
+- **I have this information** lets you type the answer and/or attach the document. A typed answer is saved as a small text document, read and linked like any other, and the checks run again. Re-sending a file that arrived empty replaces the empty copy.
+- **Accept as is** records that the point is known and why.
+Answered and accepted points move to **Dealt with**, and the report lists them with your notes.
+
+## Demo reset
+**Clear all data** (top right) removes every trace, uploaded file, report edit and supplier profile from the browser and from the server's memory.
+
 ## Run in Google AI Studio
 1. Upload this folder (zip) or import the GitHub repo into **Build**.
 2. In **Secrets**, check that `GEMINI_API_KEY` is set.

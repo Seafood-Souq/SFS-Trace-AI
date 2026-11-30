@@ -35,8 +35,21 @@ const walk = d => fs.readdirSync(d).flatMap(f => { const p = path.join(d, f); re
   if (d) { await d.click(); await shot('08-doc-sheet'); }
   await tab('KDEs', '09-kdes');
   await tab('Checks', '10-checks');
-  const [req] = await page.$$('xpath/.//button[contains(., "Request from")]');
-  if (req) { await req.click(); await shot('11-request'); await page.keyboard.press('Escape'); const [cl] = await page.$$('xpath/.//button[.="Close"]'); if (cl) await cl.click(); }
+  // open a collapsed point, request info, then add information ourselves
+  const rows = await page.$$('.frow:not(.open) .fhead');
+  if (rows[0]) { await rows[0].click(); await shot('11-check-open'); }
+  const [req] = await page.$$('xpath/.//button[starts-with(., "Request from")]');
+  if (req) { await req.click(); await shot('11b-request'); const [cl] = await page.$$('xpath/.//button[.="Close"]'); if (cl) await cl.click(); }
+  const [have] = await page.$$('xpath/.//button[.="I have this information"]');
+  if (have) {
+    await have.click();
+    await page.type('.addinfo textarea', 'Pallet 7616521 went to Bretts on SN41236A and was sold on SE186032 to Co-op Andover.');
+    const [add] = await page.$$('xpath/.//button[.="Add to the trace"]'); await add.click();
+    await page.waitForFunction(() => document.body.innerText.includes('Dealt with'), { timeout: 20000 });
+    await new Promise(r => setTimeout(r, 6000));
+    await shot('11c-after-add');
+    const [dw] = await page.$$('xpath/.//button[starts-with(., "Dealt with")]'); if (dw) { await dw.click(); await shot('11d-dealt-with'); }
+  }
   await tab('Report', '12-report');
   const [prof] = await page.$$('xpath/.//button[contains(., "Supplier profiles")]'); await prof.click(); await shot('13-profiles');
   const [home] = await page.$$('xpath/.//div[contains(@class,"links")]/button[contains(., "Traces")]'); await home.click(); await shot('14-home');
@@ -44,6 +57,14 @@ const walk = d => fs.readdirSync(d).flatMap(f => { const p = path.join(d, f); re
   await page.reload({ waitUntil: 'networkidle0' });
   const txt = await page.evaluate(() => document.body.innerText);
   console.log('after reload has trace:', /LQ166/.test(txt));
+  // demo reset
+  const [clr] = await page.$$('xpath/.//button[.="Clear all data"]'); await clr.click(); await shot('15-clear-confirm');
+  const [yes] = await page.$$('xpath/.//button[.="Clear everything"]'); await yes.click();
+  await new Promise(r => setTimeout(r, 1500));
+  const [home2] = await page.$$('xpath/.//div[contains(@class,"links")]/button[contains(., "Traces")]'); await home2.click(); await new Promise(r => setTimeout(r, 500));
+  console.log('after clear:', (await page.evaluate(() => document.body.innerText)).includes('No traces yet') ? 'empty' : 'NOT EMPTY');
+  await page.reload({ waitUntil: 'networkidle0' });
+  console.log('after clear + reload:', /LQ166/.test(await page.evaluate(() => document.body.innerText)) ? 'TRACE STILL THERE' : 'empty');
   console.log('ERRORS', errors.length ? errors.join('\n') : 'none');
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });

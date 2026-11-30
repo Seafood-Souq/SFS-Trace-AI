@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CaseMeta, Doc, Part, Profile } from './lib/types';
-import { loadCases, saveCases, loadProfiles, saveProfiles, loadSettings, saveSettings, deleteFiles } from './lib/store';
+import { loadCases, saveCases, loadProfiles, saveProfiles, loadSettings, saveSettings, deleteFiles, clearAll } from './lib/store';
+import { Modal } from './components/ui';
 import { docsFor, extractOne, guessLot, health, hintsFor, readOrder, runReview, updateProfiles, uploadFile } from './lib/pipeline';
 import { buildModel, runTrace } from './lib/engine';
 import { runChecks } from './lib/checks';
@@ -22,6 +23,8 @@ export default function App() {
   const casesRef = useRef(cases); casesRef.current = cases;
   const profilesRef = useRef(profiles); profilesRef.current = profiles;
   const running = useRef(new Map<string, AbortController>());
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   useEffect(() => { const t = setTimeout(() => saveCases(cases), 300); return () => clearTimeout(t); }, [cases]);
   useEffect(() => saveProfiles(profiles), [profiles]);
@@ -143,8 +146,14 @@ export default function App() {
   const addFiles = useCallback(async (cid: string, files: { file: File; path: string }[]) => {
     const parts: Part[] = [];
     for (const f of files) { try { parts.push(...(await uploadFile(f.file, f.path))); } catch { /* shown as failed below */ } }
-    update(cid, c => ({ ...c, parts: [...c.parts, ...parts], docs: [...c.docs, ...docsFor(parts, c.parts)] }));
-    casesRef.current = casesRef.current.map(c => (c.id === cid ? { ...c, parts: [...c.parts, ...parts], docs: [...c.docs, ...docsFor(parts, c.parts)] } : c));
+    // a re-sent file replaces the empty (0-byte) copy with the same name
+    const names = new Set(parts.filter(p => p.size > 0).map(p => p.name.toLowerCase()));
+    const merge = (c: CaseMeta): CaseMeta => ({
+      ...c, parts: [...c.parts, ...parts],
+      docs: [...c.docs.map(d => (d.status === 'empty' && names.has(d.name.toLowerCase()) ? { ...d, status: 'skipped' as const, note: 'Replaced by a new upload with the same name.' } : d)), ...docsFor(parts, c.parts)],
+    });
+    update(cid, merge);
+    casesRef.current = casesRef.current.map(c => (c.id === cid ? merge(c) : c));
     setTimeout(() => process(cid), 50);
   }, [update, process]);
 
@@ -160,6 +169,16 @@ export default function App() {
     running.current.get(cid)?.abort();
     if (c) deleteFiles(c.parts.map(p => p.id));
     setCases(cs => cs.filter(x => x.id !== cid)); setView({ name: 'home' });
+  }, []);
+
+  const resetAll = useCallback(async () => {
+    setResetting(true);
+    for (const c of running.current.values()) c.abort();
+    running.current.clear();
+    try { await fetch('/api/reset', { method: 'POST' }); } catch { /* server may be restarting */ }
+    await clearAll();
+    casesRef.current = []; setCases([]); setProfiles([]);
+    setResetting(false); setResetOpen(false); setView({ name: 'new' });
   }, []);
 
   // resume reading after a reload
@@ -187,7 +206,7 @@ export default function App() {
           <button className={view.name === 'new' ? 'on' : ''} onClick={() => setView({ name: 'new' })}>New trace</button>
           <button className={view.name === 'profiles' ? 'on' : ''} onClick={() => setView({ name: 'profiles' })}>Supplier profiles</button>
         </div>
-        <div className="right">{aiPill}<span className="pill">Prototype</span></div>
+        <div className="right">{aiPill}<button className="pill" onClick={() => setResetOpen(true)} title="Remove all traces, files and supplier profiles">Clear all data</button></div>
       </div>
       {view.name === 'home' && <Home cases={cases} open={id => setView({ name: 'case', id })} onNew={() => setView({ name: 'new' })} />}
       {view.name === 'new' && <NewTrace aiReady={!!ai?.ready} onCreate={create} settings={settings} setSettings={setSettings} />}
@@ -197,6 +216,14 @@ export default function App() {
           onAddFiles={f => addFiles(cur.id, f)} onReview={() => review(cur.id)} onDelete={() => remove(cur.id)} running={running.current.has(cur.id)} />
       )}
       {view.name === 'case' && !cur && <div className="page"><p className="sub">This trace no longer exists.</p></div>}
+      {resetOpen && (
+        <Modal title="Clear all data?" onClose={() => !resetting && setResetOpen(false)} footer={<>
+          <button className="btn ghost sm" disabled={resetting} onClick={() => setResetOpen(false)}>Cancel</button>
+          <button className="btn sm" style={{ background: 'var(--red)' }} disabled={resetting} onClick={resetAll}>{resetting ? 'Clearing…' : 'Clear everything'}</button>
+        </>}>
+          <div className="sub">For demos: removes all {cases.length} trace{cases.length !== 1 ? 's' : ''}, their uploaded files, your report edits and all supplier profiles from this browser and from the app's server. Your original files and your Gemini settings are not touched. This cannot be undone.</div>
+        </Modal>
+      )}
     </div>
   );
 }

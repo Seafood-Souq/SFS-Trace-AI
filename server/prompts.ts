@@ -108,7 +108,7 @@ Your job:
 3. lot_aliases: codes that are clearly the same lot as the target.
 4. narrative: a short plain-English summary.
 
-Be precise and conservative. Use the numbers given; do not invent. British English.
+Be precise and conservative. Use the numbers given; do not invent. British English. In titles and details name documents by their title (e.g. "Loading Picture Report SQE2502043"), never by id; put ids only in the docs list. Keep each detail under 60 words.
 
 TRACE JSON:
 ${payload}`;

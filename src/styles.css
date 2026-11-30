@@ -187,3 +187,28 @@ table.t td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:no
 .pdfbar input{width:42px;text-align:center;border:0;border-radius:5px;padding:3px;margin:0 4px;font-weight:700}
 .pdfpage{max-height:720px;overflow:auto;padding:12px;text-align:center;background:#EEF1F4}
 .pdfpage canvas{background:#fff;box-shadow:0 4px 18px rgba(20,40,58,.12);border:1px solid #D8DEE4}
+
+/* checks list */
+.sechead{display:flex;align-items:baseline;gap:10px;margin:4px 2px 8px;font-size:14px}
+.flist{overflow:hidden}
+.frow{border-bottom:1px solid var(--line)}
+.frow:last-child{border-bottom:none}
+.frow.open{background:#FBFCFD}
+.fhead{display:flex;align-items:center;gap:12px;padding:12px 16px;cursor:pointer}
+.fhead:hover{background:var(--bg)}
+.ftitle{font-weight:700;font-size:13.5px;line-height:1.35}
+.fsum{font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}
+.fmeta{display:flex;align-items:center;gap:8px;flex:none}
+.chev{color:var(--muted);font-size:12px;width:14px;text-align:center}
+.sdot{width:10px;height:10px;border-radius:50%;flex:none;background:#9DB0BF}
+.sdot.critical{background:var(--red)}.sdot.major{background:var(--amber)}.sdot.minor{background:#D9AE3A}.sdot.info{background:var(--blue)}.sdot.ok{background:var(--green)}
+.fbody{padding:0 16px 16px 38px}
+.fbody .fd{font-size:13px;line-height:1.55;color:#3A4654;margin:0 0 6px}
+.fbody .fi{font-size:12.5px;color:var(--red-d);margin-top:8px;line-height:1.45}
+.flist-items{margin:4px 0 0;padding-left:18px;font-size:12.5px;line-height:1.6;color:#3A4654}
+.flist-items li.more{list-style:none;margin-left:-18px}
+.factions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.addinfo{margin-top:14px;border:1px solid var(--blue-border);background:#fff;border-radius:10px;padding:12px 14px}
+.addinfo textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 11px;resize:vertical;font-family:inherit;font-size:13px}
+.addinfo textarea:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(23,166,234,.16)}
+@media (max-width:1000px){.hide-sm{display:none}.fbody{padding-left:16px}}

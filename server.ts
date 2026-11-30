@@ -51,6 +51,13 @@ app.post('/api/restore', express.raw({ type: () => true, limit: '300mb' }), asyn
   } catch (e: any) { res.status(400).json({ error: String(e?.message ?? e) }); }
 });
 
+// Demo reset: forget every uploaded file and job held in server memory.
+app.post('/api/reset', (_req, res) => {
+  const files = store.size;
+  store.clear(); jobs.clear();
+  res.json({ ok: true, files });
+});
+
 app.get('/api/file/:id', (req, res) => {
   const s = store.get(req.params.id);
   if (!s) return res.status(404).json({ error: 'gone' });
