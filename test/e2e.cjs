@@ -13,6 +13,13 @@ const walk = d => fs.readdirSync(d).flatMap(f => { const p = path.join(d, f); re
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.goto('http://localhost:3000', { waitUntil: 'networkidle0' });
+  if (process.env.SFS_PASSWORD && page.url().includes('/login')) {   // team password set: sign in first
+    await page.screenshot({ path: path.join(out, '00-login.png') });
+    await page.type('#pw', 'wrong'); await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
+    console.log('wrong password refused:', page.url().includes('/login'));
+    await page.type('#pw', process.env.SFS_PASSWORD); await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.click('button[type=submit]')]);
+    console.log('signed in:', !page.url().includes('/login'));
+  }
   const shot = async n => { await new Promise(r => setTimeout(r, 400)); await page.screenshot({ path: `${out}/${n}.png`, fullPage: true }); console.log('shot', n); };
   await shot('01-new-trace');
   const input = await page.$('input[type=file]');

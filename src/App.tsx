@@ -29,7 +29,8 @@ export default function App() {
   useEffect(() => { const t = setTimeout(() => saveCases(cases), 300); return () => clearTimeout(t); }, [cases]);
   useEffect(() => saveProfiles(profiles), [profiles]);
   useEffect(() => saveSettings(settings), [settings]);
-  useEffect(() => { health().then(h => setAi(h.ai)); const i = setInterval(() => health().then(h => setAi(h.ai)), 30000); return () => clearInterval(i); }, []);
+  const [auth, setAuth] = useState(false);
+  useEffect(() => { health().then(h => { setAi(h.ai); setAuth(!!h.auth); }); const i = setInterval(() => health().then(h => setAi(h.ai)), 30000); return () => clearInterval(i); }, []);
 
   const update = useCallback((id: string, fn: (c: CaseMeta) => CaseMeta) => setCases(cs => cs.map(c => (c.id === id ? fn(c) : c))), []);
   const patchDoc = useCallback((cid: string, did: string, p: Partial<Doc>) => update(cid, c => ({ ...c, docs: c.docs.map(d => (d.id === did ? { ...d, ...p } : d)) })), [update]);
@@ -209,7 +210,7 @@ export default function App() {
           <button className={view.name === 'new' ? 'on' : ''} onClick={() => setView({ name: 'new' })}>New trace</button>
           <button className={view.name === 'profiles' ? 'on' : ''} onClick={() => setView({ name: 'profiles' })}>Supplier profiles</button>
         </div>
-        <div className="right">{aiPill}<button className="pill" onClick={() => setResetOpen(true)} title="Remove all traces, files and supplier profiles">Clear all data</button></div>
+        <div className="right">{aiPill}<button className="pill" onClick={() => setResetOpen(true)} title="Remove all traces, files and supplier profiles">Clear all data</button>{auth && <a className="pill" href="/logout" title="Sign out of SFS Trace">Sign out</a>}</div>
       </div>
       {view.name === 'home' && <Home cases={cases} open={id => setView({ name: 'case', id })} onNew={() => setView({ name: 'new' })} />}
       {view.name === 'new' && <NewTrace aiReady={!!ai?.ready} onCreate={create} settings={settings} setSettings={setSettings} />}

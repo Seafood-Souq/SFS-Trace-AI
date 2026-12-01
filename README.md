@@ -32,6 +32,17 @@ What you type joins the trace at once, with no AI call: links, chain, quantities
 
 Model: the server tries `gemini-3.8-flash`, then 3.7 / 3.6 / 3.5 Flash, `gemini-3-flash-preview` and `gemini-2.5-flash`, and keeps the first one your key can use. To force a model, set `GEMINI_MODEL`.
 
+## Team password
+
+Set **`SFS_PASSWORD`** in AI Studio's Secrets (or the server's environment) before you publish. Every page, file and API call then sits behind a sign-in page. One shared password covers the whole team.
+
+- People stay signed in for 30 days (`SFS_SESSION_DAYS` changes this). "Sign out" is in the top bar.
+- Changing the password signs everyone out.
+- After 10 wrong attempts from one address, sign-in is blocked for 15 minutes.
+- Without `SFS_PASSWORD` the app is open to anyone with the link, and the server log warns about it.
+
+Traces, files and supplier master data are stored in each person's browser. Teammates using the same link each see their own traces, not each other's. Use "Download raw data" to hand a trace to someone else.
+
 ## Credits and speed
 - **Thinking set to low.** Gemini bills its hidden reasoning ("thinking") as output tokens, and that was most of the cost. Reading a document needs little of it. Set `SFS_THINKING=off|low|medium|high` (default `low`).
 - **Two models.** Typed documents (emails, Word, spreadsheets, typed PDFs) go to the cheaper Flash-Lite model. Scans, handwriting and photos go to Flash. If Flash-Lite comes back empty on a PDF, the file is read once more with Flash. For any document, the **Read again (full model)** button forces Flash. Set `GEMINI_MODEL_LITE` to choose the cheap model; set it to the same name as `GEMINI_MODEL` to turn the cheap tier off.
