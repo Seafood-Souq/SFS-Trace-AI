@@ -74,9 +74,9 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
     showToast(out.length ? 'Added. Reading it now, the checks will update.' : 'Saved');
   };
 
-  const [lotDraft, setLotDraft] = useState(c.lot); const [aliasDraft, setAliasDraft] = useState(c.aliases.join(', '));
+  const [lotDraft, setLotDraft] = useState(c.lot); const [aliasDraft, setAliasDraft] = useState(''); const [addingAlias, setAddingAlias] = useState(false);
   useEffect(() => { setLotDraft(c.lot); setAliasDraft(c.aliases.join(', ')); }, [c.lot, c.aliases.join(',')]);
-  const applyLot = () => update(x => ({ ...x, lot: lotDraft.trim(), aliases: aliasDraft.split(',').map(s => s.trim()).filter(Boolean) }));
+  const applyLot = () => update(x => ({ ...x, lot: lotDraft.trim() }));
 
   const tok = c.docs.reduce((a, d) => (d.usage ? { input: a.input + d.usage.input, cached: a.cached + d.usage.cached, output: a.output + d.usage.output, thinking: a.thinking + d.usage.thinking, calls: a.calls + d.usage.calls } : a), { input: 0, cached: 0, output: 0, thinking: 0, calls: 0 });
   if (c.aiReview?.usage) { tok.input += c.aiReview.usage.input; tok.output += c.aiReview.usage.output; tok.thinking += c.aiReview.usage.thinking; tok.calls += c.aiReview.usage.calls; }
@@ -90,14 +90,24 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
           <div className="sub">{t?.product ? t.product + ' · ' : ''}{counts.done} of {counts.total} documents read{elapsed ? ` in ${elapsed} min` : ''}{c.requestedAt ? ` · request received ${new Date(c.requestedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}
             {tok.calls > 0 && <span title={`${tok.calls} Gemini calls · input ${fmtN(tok.input)} tokens (${fmtN(tok.cached)} from cache) · output ${fmtN(tok.output)} · thinking ${fmtN(tok.thinking)}`}> · Gemini: {fmtK(tok.input)} in / {fmtK(tok.output + tok.thinking)} out tokens</span>}</div>
         </div>
-        <div className="lotbox">
-          <span className="small muted" style={{ fontWeight: 700 }}>LOT</span>
-          <input value={lotDraft} onChange={e => setLotDraft(e.target.value)} placeholder="lot code" onKeyDown={e => e.key === 'Enter' && applyLot()} />
-          <input value={aliasDraft} onChange={e => setAliasDraft(e.target.value)} placeholder="also written as…" style={{ width: 150, fontWeight: 500 }} onKeyDown={e => e.key === 'Enter' && applyLot()} />
-          <select value={c.direction} onChange={e => update(x => ({ ...x, direction: e.target.value as any }))} style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '7px 8px' }}>
-            <option value="both">Both ways</option><option value="forward">Forward</option><option value="backward">Backward</option>
-          </select>
-          {(lotDraft !== c.lot || aliasDraft !== c.aliases.join(', ')) && <button className="btn sm" onClick={applyLot}>Trace</button>}
+        <div className="lotbox2">
+          <div className="lotbox">
+            <span className="small muted" style={{ fontWeight: 700 }}>LOT</span>
+            <input value={lotDraft} onChange={e => setLotDraft(e.target.value)} placeholder="lot code" onKeyDown={e => e.key === 'Enter' && applyLot()} />
+            {lotDraft !== c.lot && <button className="btn sm" onClick={applyLot}>Trace</button>}
+          </div>
+          {(() => {
+            const ai = cleanAliases(m, c.aiReview?.lot_aliases ?? []).filter(a => !c.aliases.includes(a));
+            return <div className="aliasline">
+              {(ai.length > 0 || c.aliases.length > 0) && <span className="muted">Also found as</span>}
+              {ai.map(a => <span key={a} className="tag" title="Found by the AI review in the documents">{a}</span>)}
+              {c.aliases.map(a => <span key={a} className="tag blue" title="Added by you">{a} <button className="x" aria-label={`Remove ${a}`} onClick={() => update(x => ({ ...x, aliases: x.aliases.filter(y => y !== a) }))}>×</button></span>)}
+              {addingAlias ? <input autoFocus className="aliasin" value={aliasDraft} onChange={e => setAliasDraft(e.target.value)} placeholder="another spelling"
+                onKeyDown={e => { if (e.key === 'Enter' && aliasDraft.trim()) { update(x => ({ ...x, aliases: [...new Set([...x.aliases, aliasDraft.trim()])] })); setAliasDraft(''); setAddingAlias(false); } if (e.key === 'Escape') setAddingAlias(false); }}
+                onBlur={() => setAddingAlias(false)} />
+                : <button className="link small" onClick={() => setAddingAlias(true)} title="If the lot appears under another code in some documents">+ other spelling</button>}
+            </div>;
+          })()}
         </div>
       </div>
 
@@ -299,7 +309,7 @@ function Overview({ c, m, t, findings, openDoc, goChecks, goKdes, onReview }: { 
       <div className="card pad">
         <div className="spread" style={{ marginBottom: 10 }}><h3 style={{ margin: 0 }}>Chain for lot {c.lot}{t.matchedCodes.length > 1 ? <span className="muted small" style={{ fontWeight: 600 }}> · found as {[...new Set(t.matchedCodes)].slice(0, 4).join(', ')}</span> : null}</h3>
           <div className="legend"><span><i style={{ background: 'var(--green)' }} />lot recorded</span><span><i style={{ background: 'var(--amber)' }} />only container / order recorded</span><span><i style={{ background: 'var(--blue)' }} />source</span></div></div>
-        <Chain t={t} dir={c.direction} sel={sel} onSel={setSel} />
+        <Chain t={t} dir="both" sel={sel} onSel={setSel} />
         {sel ? <StagePanel st={sel} c={c} m={m} t={t} openDoc={openDoc} goKdes={goKdes} onClose={() => setSel(undefined)} />
           : <div className="small muted" style={{ marginTop: 4 }}>Click a step to see the records, quantities and documents behind it.</div>}
         {t.breakAt && <div className="note amber" style={{ marginTop: 10 }}>From <b>{STAGE_LABEL[t.breakAt]}</b> onwards no document records the lot code. The trace continues through container, pallet and order numbers, so it shows which customers got stock <i>from the container</i>, not necessarily from this lot.</div>}

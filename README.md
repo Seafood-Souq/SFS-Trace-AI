@@ -58,17 +58,22 @@ Production: `npm run build && npm start`.
 - `src/views/*`: the screens. Traces, profiles and file copies are kept in the browser (localStorage + IndexedDB).
 
 ## Testing without a key
-## KDEs: events that make sense
+## KDEs, the GDST way
 
-The KDEs tab shows one card per real event: a catch, a landing, a production batch, a shipment, a receipt, a delivery. It doesn't show one row per document. Each KDE on a card is worked out from every document that mentions it:
+The KDEs tab follows GDST's own shape: master data recorded once, plus events.
 
-- **Candidates with sources.** Every value the documents give is collected with the document it came from. Equal values written differently count as the same: "Skipjack tuna" and "Skipjack (Katsuwonus pelamis)" are one species, and spreadsheet lines of one order are added up.
-- **Rules that know the events.** At fishing and landing the fish is raw, so canned or "prepared, preserved" product names and forms are not used, and nor are quantities in cases or pouches. A ministry or authority is never a location or owner, and a catch area is not a landing place. Vessel data comes only from catch and landing documents, never from a bill of lading, because that describes the cargo ship. A weight on a catch certificate issued for a processed export is flagged as possibly the export weight. A catch date after production is flagged. A delivery's receiving location is the customer. Rejected values stay visible as "not used", with the reason.
-- **AI check.** After reading, Gemini gets the events with their candidates and rejected values and decides what each KDE should be, with a short reason. It can work out values the documents imply, such as product form "whole round, frozen" from a landing log. Those values are always marked "to confirm". It never brings back a value the rules rejected. It runs automatically after the review, or with "Check with AI" (about 1 to 3 cents).
-- **People decide.** Doubtful values show why, with "Confirm" or "Use …" buttons. Any value can be changed. Missing KDEs are chips you click to fill in. Decisions are kept per event and override the documents. They are marked as yours in the CSV.
-- **Request missing data.** For each supplier, this writes one message listing the KDEs still missing or to confirm for the events that supplier handled, ready to copy or open in email. Replies can be uploaded to the trace like any document.
+- **Readiness:** one score for the trace, with four sections: product and fishery, vessels, companies and events. It also flags where the lot code is lost (for example "Lot code lost at Bretts").
+- **Product and fishery:** species, item, product form as caught and after processing, origin, catch area, gear, production method, harvest certification. Each is asked for once, however many events use it.
+- **Vessels:** one row per vessel with registration, IMO/UVI, flag, authorization, tracking and catch coordinates. These are shared by fishing, landing and transshipment.
+- **Companies:** each company that handled the product, with its chain-of-custody code and welfare policy where GDST asks for them.
+- **Events:** one line per event (fishing, landing, processing, shipping, receiving) with ✓, "to confirm", the missing event-specific KDEs, or "lot not recorded". Click a line to see only that event's own KDEs (date, place, lot, quantity, references, landing or transshipment authorization).
+- **Request missing data:** one message per company, each item asked once. Vessel gaps are grouped ("Registration: all 3 vessels").
 
-The standard follows the commodity. Seafood uses **GDST 1.2**, with the wild-caught events (Fishing, Transshipment, Landing, Processing, Shipping, Receiving) or the farmed ones (Feed mill, Hatchery, Farm harvest, Processing, Shipping, Receiving) and the Basic Universal List KDEs. Everything else uses **FSMA 204**. The choice can be overridden on the tab. Certification KDEs count as required only when the product is sold as certified.
+Vessel and company values you enter are saved as supplier master data in this browser and reused in later traces ("from the supplier master data"). "Clear all data" removes them too.
+
+Underneath, nothing changed. Every value still comes from the event model: candidates with sources, the rules that know each event (raw product at catch, no authority as a place, fishing vessel vs cargo ship, export weight on catch certificates…), the AI check, and your decisions. A decision on a product, vessel or company fact applies to every event that uses it. The CSV export still has one row per event and line in the standard's layout.
+
+The trace header shows the lot code and the other spellings found in the documents ("Also found as"), with "+ other spelling" to add one by hand. Traces always run both ways.
 
 ## Timeline, claims and QA
 

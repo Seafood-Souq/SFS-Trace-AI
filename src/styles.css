@@ -283,3 +283,33 @@ table.lines td{vertical-align:middle}
 .mchip{border:1px solid var(--red-border);background:var(--red-bg);color:var(--red-d);border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .mchip.opt{border-color:var(--line);background:#fff;color:var(--muted)}
 .mchip:hover{filter:brightness(.97)}
+
+/* GDST KDE page */
+.bignum{font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1}
+.secgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px}
+.sec{background:#F6F8FA;border-radius:10px;padding:10px 12px}
+.sec .bar{height:5px;background:#E6EAEE;border-radius:4px;overflow:hidden;margin-top:6px}
+.sec .bar i{display:block;height:100%}
+.frow{padding:8px 0;border-top:1px solid var(--line)}
+.frow:first-of-type{border-top:0}
+.flabel{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.fval{display:flex;gap:8px;align-items:center;margin-top:2px;font-size:13.5px}
+table.mini th{font-size:11px;white-space:nowrap}
+table.mini td{padding:5px 8px}
+.evline{border-top:1px solid var(--line)}
+.evrow{display:flex;gap:10px;align-items:center;padding:10px 4px;cursor:pointer;font-size:13.5px}
+.evrow:hover{background:#FAFBFC}
+.evrow .cte{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#2F4A63;background:#E8EEF4;border-radius:6px;padding:3px 7px;white-space:nowrap;min-width:84px;text-align:center}
+.evline.open .evrow{background:#FAFBFC}
+.evdetail{padding:4px 4px 14px 8px}
+.mchip.sm{padding:1px 8px;font-size:11px;cursor:default}
+.okmark{color:var(--green);font-weight:800}
+.menu{position:absolute;right:0;top:34px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);z-index:20;min-width:240px;padding:4px;display:flex;flex-direction:column}
+.menu button{background:none;border:0;text-align:left;padding:8px 10px;font:inherit;font-size:13px;border-radius:6px;cursor:pointer}
+.menu button:hover{background:#F2F5F8}
+.addsel{padding:6px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;background:#fff;color:var(--blue-d);font-weight:600}
+.lotbox2{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.aliasline{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;font-size:12px}
+.aliasline .x{border:0;background:none;cursor:pointer;color:inherit;padding:0 0 0 2px;font-size:13px}
+.aliasin{border:1px solid var(--line);border-radius:6px;padding:3px 8px;font:inherit;font-size:12px;width:140px}
+.lcell{white-space:nowrap}

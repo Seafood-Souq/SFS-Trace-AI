@@ -35,15 +35,19 @@ const walk = d => fs.readdirSync(d).flatMap(f => { const p = path.join(d, f); re
   const [d] = await page.$$('xpath/.//div[contains(@class,"docitem")][.//div[contains(., "Bretts transaction")]]');
   if (d) { await d.click(); await shot('08-doc-sheet'); }
   await tab('KDEs', '09-kdes');
-  // KDE event cards: AI check, confirm a flagged value, supplier request, add an event no document covers
+  // GDST KDE page: AI check, confirm a flagged value, supplier request, add an event no document covers
   const click = async (xp) => { const [el] = await page.$$('xpath/' + xp); if (el) { await el.click(); await new Promise(r => setTimeout(r, 500)); } return !!el; };
+  const nDoubt = () => page.evaluate(() => document.querySelectorAll('.frow.doubt, .kitem.doubt, .lcell.doubt').length);
   await click('.//button[contains(., "Check with AI")]'); await page.waitForFunction(() => /Checked by AI|AI check failed/.test(document.body.innerText), { timeout: 60000 }).catch(() => {});
   await shot('09-kdes-checked');
-  console.log('to confirm before:', await page.evaluate(() => document.querySelectorAll('.kitem.doubt').length));
-  if (await click('.//div[contains(@class,"kitem") and contains(@class,"doubt")]//button[.="Confirm"]')) console.log('to confirm after:', await page.evaluate(() => document.querySelectorAll('.kitem.doubt').length));
+  console.log('to confirm before:', await nDoubt());
+  if (await click('(.//div[contains(@class,"frow") and contains(@class,"doubt")]//button[.="Confirm"])[1]')) console.log('to confirm after:', await nDoubt());
+  if (await click('(.//div[contains(@class,"evrow")])[1]')) await shot('09a-event-open');
   if (await click('.//button[contains(., "Request missing data")]')) { await shot('09b-request'); await click('.//div[contains(@class,"sheet")]//button[.="Close"]'); }
-  if (await click('(.//div[contains(@class,"ctehead") and contains(@class,"empty")]//button)[1]')) {
-    const [d] = await page.$$('xpath/.//div[contains(@class,"sheet")]//input[starts-with(@placeholder, "e.g. 12/11/2026")]'); if (d) await d.type('27/08/2026');
+  const opts = await page.$$eval('select.addsel option', os => os.map(o => o.value).filter(Boolean));
+  if (opts.length) {
+    await page.select('select.addsel', opts[opts.length - 1]); await new Promise(r => setTimeout(r, 400));
+    const [d] = await page.$$('xpath/.//div[contains(@class,"sheet")]//input[starts-with(@placeholder, "12/11/2026")]'); if (d) await d.type('27/08/2026');
     const [so] = await page.$$('xpath/.//div[contains(@class,"sheet")]//div[contains(@class,"field")][label[.="Sales / customer order"]]/input'); if (so) await so.type('SE186032');
     await shot('09c-kde-add');
     await click('.//div[contains(@class,"sheet")]//button[.="Add event"]'); await shot('09d-kde-after');

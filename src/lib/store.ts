@@ -42,7 +42,7 @@ export async function deleteFiles(ids: string[]) {
 
 /** Demo reset: remove every trace, profile and stored file from this browser. */
 export async function clearAll() {
-  for (const k of [CASES, PROFILES]) { try { localStorage.removeItem(k); } catch { /* ignore */ } }
+  for (const k of [CASES, PROFILES, 'sfs.master.v1']) { try { localStorage.removeItem(k); } catch { /* ignore */ } }
   try { (await db()).close(); } catch { /* ignore */ }
   dbp = null;
   await new Promise<void>(res => { try { const r = indexedDB.deleteDatabase('sfs-trace-files'); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch { res(); } });

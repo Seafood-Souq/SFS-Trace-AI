@@ -11,7 +11,7 @@ import { CARRIES, OBJECT_KEYS, gdstKey, type Std } from './standards';
 import { CERT_CODE } from './evidence';
 
 export type KStatus = 'ok' | 'doubt' | 'missing' | 'user' | 'na';
-export type Src = 'user' | 'record' | 'doc' | 'linked' | 'issuer' | 'ai' | 'rule';
+export type Src = 'user' | 'record' | 'doc' | 'linked' | 'issuer' | 'ai' | 'rule' | 'profile';
 export interface Cand { value: string; unit?: string; docId?: string; src: Src; score: number; why?: string }
 export interface KVal {
   key: string; label: string; required: boolean; status: KStatus;
@@ -39,10 +39,25 @@ const AUTHORITY = /ministry|authority|department|government|agency|bureau|custom
 const SEA_AREA = /^\s*(FAO\b|FAO\s*area|area\s*\d|eez|rfmo|ocean|sea\b|subarea|\d{2}(\.\d+)*\s*$)/i;
 const SOURCE_DOCS = new Set(['catch_certificate', 'landing_record']);
 const VESSEL_KEYS = new Set(['vessel', 'x:vesselReg', 'x:vesselId', 'x:vesselFlag', 'x:vms', 'x:coords', 'x:tripDates', 'x:fishingAuth', 'x:vesselLink']);
-const LINE_KEYS = (cte: string): string[] => CATCH.test(cte) ? ['vessel', 'x:vesselReg', 'x:vesselId', 'x:vesselFlag', 'lot', 'quantity', 'date', 'x:tripDates']
+const LINE_KEYS = (cte: string): string[] => CATCH.test(cte) ? ['vessel', 'x:vesselReg', 'x:vesselId', 'x:vesselFlag', 'x:fishingAuth', 'x:vms', 'x:coords', 'x:vesselLink', 'lot', 'quantity', 'date', 'x:tripDates']
   : /Processing|Transformation|Initial packing/.test(cte) ? ['lot', 'quantity', 'date', 'x:prodDate']
   : ['lot', 'quantity', 'date', 'counterparty', 'reference'];
 const STAGE_GROUP: Partial<Record<Stage, string>> = { transport: 'factory_dispatch', packing: 'production' };
+
+/* GDST master data: facts about the product, the fishery, a vessel or a company, recorded once and shared by every event */
+export const PRODUCT_KEYS = new Set(['x:species', 'product', 'x:productForm', 'x:origin']);
+export const FISHERY_KEYS = new Set(['x:catchArea', 'x:gear', 'x:prodMethod', 'x:harvestCert', 'x:fip', 'x:farmMethod', 'x:country']);
+export const VESSEL_FACTS = ['x:vesselReg', 'x:vesselId', 'x:vesselFlag', 'x:fishingAuth', 'x:vms', 'x:coords', 'x:vesselLink'];
+export const COMPANY_KEYS = new Set(['x:coc', 'x:welfare', 'x:license']);
+export function scopeOf(key: string, catchEv: boolean, lineId: string, party?: string): string | undefined {
+  if (key === 'x:productForm' || key === 'product') return catchEv ? 'product:raw' : 'product';
+  if (PRODUCT_KEYS.has(key)) return 'product';
+  if (FISHERY_KEYS.has(key)) return 'fishery';
+  if (VESSEL_FACTS.includes(key)) return catchEv && lineId ? 'vessel:' + lineId : undefined;
+  if (COMPANY_KEYS.has(key)) return catchEv ? 'fishery' : party ? 'co:' + partyKey(party) : undefined;
+  return undefined;
+}
+export const isMaster = (key: string) => PRODUCT_KEYS.has(key) || FISHERY_KEYS.has(key) || VESSEL_FACTS.includes(key) || COMPANY_KEYS.has(key);
 
 const species = (s: string) => new Set([...s.matchAll(/\b([A-Z][a-z]+ [a-z]{3,})\b/g)].map(x => x[1].toLowerCase()));
 /** Two values say the same thing (case, punctuation, a longer form of the same name, the same scientific name). */
@@ -54,10 +69,10 @@ export function same(a: string, b: string, key?: string): boolean {
   return x === y || (Math.min(x.length, y.length) >= 4 && (x.includes(y) || y.includes(x)));
 }
 const hash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-const partyKey = (s?: string) => alnum((s ?? '').replace(/\b(ltd|limited|nv|bv|plc|inc|llc|gmbh|sa|spa|pvt|private|co|company|pty|s\.a\.)\b\.?/gi, '')).slice(0, 12);
+export const partyKey = (s?: string) => alnum((s ?? '').replace(/\b(ltd|limited|nv|bv|plc|inc|llc|gmbh|sa|spa|pvt|private|co|company|pty|s\.a\.)\b\.?/gi, '')).slice(0, 12);
 
 /* ---------------- build ---------------- */
-export function buildEvents(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKdeReview): KEvent[] {
+export function buildEvents(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKdeReview, master?: Record<string, string>): KEvent[] {
   const hit = [...t.hits.keys()].map(k => m.byId.get(k)!).filter(r => r && r.src !== 'lot' && !m.copies.has(r.docId));
   const evKey = new Set(hit.filter(r => r.src === 'event').map(r => r.docId + r.stage));
   const recs = [...hit, ...m.recs.filter(r => r.docId === USER_DOC && !t.hits.has(r.id))]
@@ -200,6 +215,10 @@ export function buildEvents(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKd
     const decide = (key: string, label: string, rs: Rec[], lineScope: boolean, lineId: string): KVal => {
       const required = req.has(key) || (key === 'quantity' && req.has('unit'));
       const { cands, rejected, forced } = gather(key, rs, lineScope);
+      const scope = scopeOf(key, catchEv, lineId, party);
+      // known from an earlier trace (supplier master data) when this trace's documents say nothing
+      const known = scope && master?.[scope + '|' + key];
+      if (known && !cands.length) cands.push({ value: known, src: 'profile', score: 3, why: 'from the supplier master data (an earlier trace)' });
       const v: KVal = { key, label, required, status: 'missing', alts: [], rejected: dedupe(rejected, key) };
       const pick = choose(cands, key);
       if (pick) {
@@ -212,7 +231,7 @@ export function buildEvents(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKd
       // dates that cannot be right
       if (key === 'date' && v.value && catchEv && prodDates.length && v.value > prodDates[prodDates.length - 1]) { v.status = v.status === 'user' ? 'user' : 'doubt'; v.why = `After the production date of the lot (${fmtDate(prodDates[prodDates.length - 1])}).`; }
       // a person's decision wins
-      const dec = c.kdeDecisions?.[`${id}|${lineId}|${key}`];
+      const dec = c.kdeDecisions?.[`${id}|${lineId}|${key}`] ?? (scope ? c.kdeDecisions?.[`m|${scope}|${key}`] : undefined);
       if (dec) {
         if (v.value !== undefined && same(dec.value, v.value, key)) v.status = 'user';
         else { if (v.value) v.alts = [{ value: v.value, unit: v.unit, docId: v.docId, src: v.src ?? 'record', score: 0 }, ...v.alts]; Object.assign(v, { value: dec.value, unit: dec.unit ?? v.unit, status: 'user', src: 'user', docId: undefined, why: undefined }); }

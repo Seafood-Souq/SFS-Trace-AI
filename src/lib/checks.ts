@@ -5,7 +5,7 @@ import type { Model, Trace, Shipment } from './engine';
 import { alnum, fmtDate, fmtN, isContainer, lotMatches, uomGroup, variants, dateOnly } from './normalize';
 import { buildTimeline, timelineFindings } from './timeline';
 import { stdFor } from './standards';
-import { buildEvents, eventCoverage, eventsText } from './kevents';
+import { buildGdst, loadMaster } from './gdst';
 
 let n = 0;
 export const findingKey = (title: string) => title.toLowerCase().replace(/\d[\d,.]*/g, '#').replace(/\s+/g, ' ').trim();
@@ -345,11 +345,11 @@ export function runChecks(c: CaseMeta, m: Model, t: Trace): Finding[] {
   /* --- key data elements against the standard for this commodity --- */
   try {
     const sd = stdFor(c, m, t);
-    const cov = eventCoverage(buildEvents(c, m, t, sd, c.kdeAi), sd);
-    const weak = cov.order.map(k => ({ k, v: cov.by.get(k)! })).filter(x => x.v.missing.size || x.v.doubts);
-    if (weak.length) out.push(F({ sev: cov.pct < 50 ? 'major' : 'minor', title: `${sd.short} KDEs: ${cov.pct}% of required data found${cov.doubts ? `, ${cov.doubts} values to confirm` : ''}`,
-      detail: `Checked against ${sd.name}${sd.auto ? ` (${sd.why})` : ''}. Confirm or fill them on the KDEs tab, or use "Request missing data" there to ask each supplier.`,
-      items: weak.map(({ k, v }) => { const miss = [...v.missing.entries()].sort((a, b) => b[1] - a[1]).map(([l]) => l); return `${k} (${v.need ? Math.round(v.have / v.need * 100) : 0}%${v.doubts ? `, ${v.doubts} to confirm` : ''})${miss.length ? ': ' + miss.slice(0, 8).join(', ') + (miss.length > 8 ? '…' : '') : ''}`; }), docs: [], cat: 'documents' }));
+    const g = buildGdst(c, m, t, sd, c.kdeAi, loadMaster());
+    const weak = g.sections.filter(x => x.have < x.need);
+    if (weak.length || g.doubts) out.push(F({ sev: g.pct < 50 ? 'major' : 'minor', title: `${sd.short} KDEs: ${g.pct}% of required data found${g.doubts ? `, ${g.doubts} values to confirm` : ''}`,
+      detail: `Checked against ${sd.name}${sd.auto ? ` (${sd.why})` : ''}. Fill or confirm them on the KDEs tab, or use "Request missing data" there to ask each company.`,
+      items: [...weak.map(x => `${x.label}: ${x.have} of ${x.need}`), ...[...g.asks.entries()].map(([k, a]) => `To ask ${k}: ${a.length} item${a.length > 1 ? 's' : ''}`)], docs: [], cat: 'documents' }));
   } catch { /* best effort */ }
 
   /* --- the sequence of events --- */
