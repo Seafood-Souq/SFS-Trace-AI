@@ -34,7 +34,7 @@ Model: the server tries `gemini-3.8-flash`, then 3.7 / 3.6 / 3.5 Flash, `gemini-
 
 ## Team password
 
-Set **`SFS_PASSWORD`** in AI Studio's Secrets (or the server's environment) before you publish. Every page, file and API call then sits behind a sign-in page. One shared password covers the whole team.
+Set **`SFS_PASSWORD`** in AI Studio's Secrets (or the server's environment) before you publish. The app then opens on a password screen. Every data, file and AI call needs the sign-in token the server gives after the right password. One shared password covers the whole team. Sign-in happens inside the app, so it also works in AI Studio's sandboxed preview, which blocks form posts. No cookies are used: the token is kept in the browser.
 
 - People stay signed in for 30 days (`SFS_SESSION_DAYS` changes this). "Sign out" is in the top bar.
 - Changing the password signs everyone out.

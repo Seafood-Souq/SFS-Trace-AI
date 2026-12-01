@@ -13,13 +13,16 @@ const walk = d => fs.readdirSync(d).flatMap(f => { const p = path.join(d, f); re
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.goto('http://localhost:3000', { waitUntil: 'networkidle0' });
-  if (process.env.SFS_PASSWORD && page.url().includes('/login')) {   // team password set: sign in first
+  if (process.env.SFS_PASSWORD) {   // team password set: sign in first (inside the app)
+    await page.waitForSelector('#pw');
     await page.screenshot({ path: path.join(out, '00-login.png') });
-    await page.type('#pw', 'wrong'); await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
-    console.log('wrong password refused:', page.url().includes('/login'));
-    await page.type('#pw', process.env.SFS_PASSWORD); await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.click('button[type=submit]')]);
-    console.log('signed in:', !page.url().includes('/login'));
+    await page.type('#pw', 'wrong'); await page.click('.loginbox button'); await page.waitForSelector('.loginbox .err');
+    console.log('wrong password refused:', await page.$eval('.loginbox .err', e => e.textContent));
+    await page.$eval('#pw', e => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(e, ''); e.dispatchEvent(new Event('input', { bubbles: true })); }); await page.type('#pw', process.env.SFS_PASSWORD); await page.click('.loginbox button');
+    await page.waitForFunction(() => !document.querySelector('#pw'), { timeout: 15000 }); await new Promise(r => setTimeout(r, 1000));
+    console.log('signed in:', !(await page.$('#pw')));
   }
+
   const shot = async n => { await new Promise(r => setTimeout(r, 400)); await page.screenshot({ path: `${out}/${n}.png`, fullPage: true }); console.log('shot', n); };
   await shot('01-new-trace');
   const input = await page.$('input[type=file]');

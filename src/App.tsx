@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CaseMeta, Doc, Part, Profile } from './lib/types';
 import { loadCases, saveCases, loadProfiles, saveProfiles, loadSettings, saveSettings, deleteFiles, clearAll } from './lib/store';
 import { Modal } from './components/ui';
+import { clearToken } from './lib/auth';
 import { checkKdes, docsFor, extractOne, guessLot, health, hintsFor, readOrder, runReview, updateProfiles, uploadFile } from './lib/pipeline';
 import { buildModel, runTrace } from './lib/engine';
 import { runChecks } from './lib/checks';
@@ -210,7 +211,7 @@ export default function App() {
           <button className={view.name === 'new' ? 'on' : ''} onClick={() => setView({ name: 'new' })}>New trace</button>
           <button className={view.name === 'profiles' ? 'on' : ''} onClick={() => setView({ name: 'profiles' })}>Supplier profiles</button>
         </div>
-        <div className="right">{aiPill}<button className="pill" onClick={() => setResetOpen(true)} title="Remove all traces, files and supplier profiles">Clear all data</button>{auth && <a className="pill" href="/logout" title="Sign out of SFS Trace">Sign out</a>}</div>
+        <div className="right">{aiPill}<button className="pill" onClick={() => setResetOpen(true)} title="Remove all traces, files and supplier profiles">Clear all data</button>{auth && <button className="pill" onClick={() => { clearToken(); window.dispatchEvent(new Event('sfs-signed-out')); }} title="Sign out of SFS Trace">Sign out</button>}</div>
       </div>
       {view.name === 'home' && <Home cases={cases} open={id => setView({ name: 'case', id })} onNew={() => setView({ name: 'new' })} />}
       {view.name === 'new' && <NewTrace aiReady={!!ai?.ready} onCreate={create} settings={settings} setSettings={setSettings} />}

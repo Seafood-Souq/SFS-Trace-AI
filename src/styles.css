@@ -317,3 +317,15 @@ table.mini td{padding:5px 8px}
 .fval button{flex:none}
 .lcell{max-width:220px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 table.mini td b{white-space:nowrap}
+
+/* sign-in */
+.loginwrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F6F8}
+.loginbox{background:#fff;border:1px solid #E3E8EE;border-radius:14px;padding:32px 32px 28px;width:320px;box-shadow:0 8px 30px rgba(20,40,60,.06)}
+.loginbox h1{font-size:20px;margin:0 0 4px}.loginbox h1 span{color:#1E9BD7}
+.loginbox p{margin:0 0 20px;color:#6B7886;font-size:13.5px}
+.loginbox label{display:block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#6B7886;margin-bottom:6px}
+.loginbox input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #D5DCE3;border-radius:8px;font:inherit;font-size:14px}
+.loginbox input:focus{outline:2px solid #1E9BD7;outline-offset:-1px;border-color:transparent}
+.loginbox button{margin-top:16px;width:100%;padding:10px;border:0;border-radius:8px;background:#1E9BD7;color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.loginbox button:disabled{opacity:.7;cursor:default}
+.loginbox .err{color:#B42318;font-size:13px;margin-top:12px}
