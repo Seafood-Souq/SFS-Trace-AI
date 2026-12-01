@@ -313,3 +313,7 @@ table.mini td{padding:5px 8px}
 .aliasline .x{border:0;background:none;cursor:pointer;color:inherit;padding:0 0 0 2px;font-size:13px}
 .aliasin{border:1px solid var(--line);border-radius:6px;padding:3px 8px;font:inherit;font-size:12px;width:140px}
 .lcell{white-space:nowrap}
+.fval .kv{min-width:0;overflow-wrap:anywhere;flex:0 1 auto}
+.fval button{flex:none}
+.lcell{max-width:220px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+table.mini td b{white-space:nowrap}

@@ -70,7 +70,7 @@ export function KdesTab({ m, t, c, std, update, openDoc, showToast, initial }: {
             <div className="bar"><i style={{ width: p + '%', background: p > 80 ? 'var(--green)' : p > 40 ? 'var(--amber)' : 'var(--red)' }} /></div></div>); })}</div>
       </div>
 
-      {(g.product.length > 0 || g.vessels.length > 0) && <div className="grid2" style={{ gridTemplateColumns: g.vessels.length ? '1fr 1.25fr' : '1fr' }}>
+      {(g.product.length > 0 || g.vessels.length > 0) && <div className="grid2" style={{ gridTemplateColumns: g.vessels.length && g.vessels.length <= 4 ? 'minmax(320px, 1fr) minmax(0, 1.25fr)' : 'minmax(0, 1fr)' }}>
         <div className="card pad">
           <h3>Product{g.fishery.length ? ' and fishery' : ''}</h3>
           {[...g.product, ...g.fishery].filter(f => f.v.status !== 'na').map(f => <FactRow key={f.scope + f.key} f={f} docName={docName} openDoc={openDoc} {...factAct(f, f.label)} />)}

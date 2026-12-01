@@ -59,7 +59,15 @@ export function scopeOf(key: string, catchEv: boolean, lineId: string, party?: s
 }
 export const isMaster = (key: string) => PRODUCT_KEYS.has(key) || FISHERY_KEYS.has(key) || VESSEL_FACTS.includes(key) || COMPANY_KEYS.has(key);
 
-const species = (s: string) => new Set([...s.matchAll(/\b([A-Z][a-z]+ [a-z]{3,})\b/g)].map(x => x[1].toLowerCase()));
+// species named by scientific name, common name or code: compare the distinctive words ("skipjack", "katsuwonus pelamis")
+const SP_STOP = /^(tuna|fish|the|and|frozen|fresh|whole|raw|wild|caught|species|common|name|chunks?|loins?|brine|water|oil|msc|asc)$/i;
+const species = (s: string) => new Set([...[...s.matchAll(/\b([A-Z][a-z]+ [a-z]{3,})\b/g)].map(x => x[1].toLowerCase()), ...s.toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 4 && !SP_STOP.test(w))]);
+/** Split a value that lists several items ("BAAKHIRAA, AILA, OIVAALI" / "P6237B-01-10-T; P12798-01-10-T"). */
+export function splitList(s?: string): string[] {
+  if (!s) return [];
+  const parts = s.split(/\s*[,;\n|]\s*|\s+\/\s+|\s+&\s+|\s+and\s+/i).map(x => x.trim()).filter(Boolean);
+  return parts.length >= 2 ? parts : [s.trim()];
+}
 /** Two values say the same thing (case, punctuation, a longer form of the same name, the same scientific name). */
 export function same(a: string, b: string, key?: string): boolean {
   if (key === 'x:species') { const x = species(a), y = species(b); if (x.size && y.size) return [...x].some(v => y.has(v)); }
@@ -75,8 +83,18 @@ export const partyKey = (s?: string) => alnum((s ?? '').replace(/\b(ltd|limited|
 export function buildEvents(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKdeReview, master?: Record<string, string>): KEvent[] {
   const hit = [...t.hits.keys()].map(k => m.byId.get(k)!).filter(r => r && r.src !== 'lot' && !m.copies.has(r.docId));
   const evKey = new Set(hit.filter(r => r.src === 'event').map(r => r.docId + r.stage));
+  // a catch or landing record that names several vessels in one field becomes one record per vessel
+  const vesselOrder = new Map<string, string[]>();
+  const expand = (r: Rec): Rec[] => {
+    if (!r.vessel || !(r.stage === 'source' || r.event === 'harvest' || r.event === 'landing')) return [r];
+    const names = splitList(r.vessel);
+    if (names.length < 2) return [r];
+    if ((vesselOrder.get(r.docId)?.length ?? 0) < names.length) vesselOrder.set(r.docId, names.map(alnum));
+    return names.map((n, i) => ({ ...r, id: `${r.id}#${i}`, vessel: n, qty: undefined, uom: undefined }));
+  };
   const recs = [...hit, ...m.recs.filter(r => r.docId === USER_DOC && !t.hits.has(r.id))]
-    .filter(r => r.src === 'event' || !evKey.has(r.docId + r.stage));
+    .filter(r => r.src === 'event' || !evKey.has(r.docId + r.stage)).flatMap(expand);
+  for (const r of m.recs) if (!t.hits.has(r.id)) expand(r);   // vessel order of every document
   const docOf = (id: string) => m.docs.get(id)?.extraction;
   const docProcessed = new Map<string, boolean>();
   const isProcessedDoc = (d: string) => {
@@ -85,7 +103,18 @@ export function buildEvents(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKd
   };
   // vessels named per document, to tell whether a document-wide vessel value can belong to one vessel
   const vesselsIn = new Map<string, Set<string>>();
-  for (const r of m.recs) if (r.vessel && (r.event === 'harvest' || r.event === 'landing')) { if (!vesselsIn.has(r.docId)) vesselsIn.set(r.docId, new Set()); vesselsIn.get(r.docId)!.add(alnum(r.vessel)); }
+  for (const r of m.recs) if (r.vessel && (r.event === 'harvest' || r.event === 'landing' || r.stage === 'source')) { if (!vesselsIn.has(r.docId)) vesselsIn.set(r.docId, new Set()); splitList(r.vessel).forEach(v => vesselsIn.get(r.docId)!.add(alnum(v))); }
+  /** A vessel value given as a list on a document that lists its vessels: take the one at this vessel's position. */
+  const forVessel = (v: string, d: string, vessel?: string): { value: string; why?: string; score: number } => {
+    const parts = splitList(v), order = vesselOrder.get(d), n = vesselsIn.get(d)?.size ?? 0;
+    if (parts.length >= 2) {
+      const i = vessel && order ? order.indexOf(alnum(vessel)) : -1;
+      if (order && i >= 0 && parts.length === order.length) return { value: parts[i], why: 'matched to this vessel by its position in the document\'s vessel list', score: 4 };
+      return { value: v, why: `the document lists ${parts.length} values for ${n || 'several'} vessels; not clear which one belongs to this vessel`, score: 1 };
+    }
+    if (n > 1) return { value: v, why: `stated once for the ${n} vessels on the document`, score: 3 };
+    return { value: v, score: 4 };
+  };
   const cargo = new Set(t.vessels.filter(v => v.role === 'cargo').map(v => alnum(v.name)));
   const kdeCache = new Map<string, Map<string, string>>();
   const docKdes = (d: string) => {
@@ -180,11 +209,11 @@ export function buildEvents(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKd
       if (!['lot', 'quantity', 'date', 'location', 'counterparty', 'reference', 'lotSource'].includes(key)) {
         for (const d of [...new Set(rs.map(r => r.docId))]) {
           const v = d === USER_DOC ? undefined : docKdes(d).get(key); if (!v) continue;
-          const nVessels = vesselsIn.get(d)?.size ?? 0;
-          if (isVK && key !== 'vessel' && lineScope && nVessels > 1) {
-            // a document-wide vessel value on a document that names several vessels: cannot tell which vessel it is
-            if (key === 'x:vesselFlag') add({ value: v, docId: d, src: 'doc', score: 3, why: `stated once for the ${nVessels} vessels on the document` });
-            else add({ value: v, docId: d, src: 'doc', score: 1, why: `the document names ${nVessels} vessels; not clear which one this belongs to` });
+          if (isVK && key !== 'vessel' && lineScope) {
+            const f = forVessel(v, d, rs[0]?.vessel);
+            // one value stated for several vessels: fine for the flag, unclear for registrations, IDs and licences
+            const unclear = (vesselsIn.get(d)?.size ?? 0) > 1 && splitList(v).length < 2 && key !== 'x:vesselFlag';
+            add({ value: f.value, docId: d, src: 'doc', score: unclear ? 1 : f.score, why: unclear ? `the document names ${vesselsIn.get(d)!.size} vessels; not clear which one this belongs to` : f.why });
           } else add({ value: v, docId: d, src: 'doc', score: 4 });
         }
       }
@@ -194,7 +223,14 @@ export function buildEvents(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKd
           if (docIds.includes(d)) continue;
           if (isVK && !sourceDocs.has(d)) continue;
           const v = docKdes(d).get(key); if (!v) continue;
-          if (isVK && key !== 'vessel' && lineScope && (vesselsIn.get(d)?.size ?? 0) > 1 && key !== 'x:vesselFlag') { add({ value: v, docId: d, src: 'linked', score: 1, why: `the document names several vessels; not clear which one this belongs to` }); continue; }
+          if (isVK && key !== 'vessel' && lineScope) {
+            // another document's vessel data only applies to a vessel that document names
+            if (!rs[0]?.vessel || !vesselsIn.get(d)?.has(alnum(rs[0].vessel))) continue;
+            const f = forVessel(v, d, rs[0]?.vessel);
+            const unclear = (vesselsIn.get(d)?.size ?? 0) > 1 && splitList(v).length < 2 && key !== 'x:vesselFlag';
+            if (unclear || f.score === 1) { add({ value: f.value, docId: d, src: 'linked', score: 1, why: unclear ? 'the document names several vessels; not clear which one this belongs to' : f.why }); continue; }
+            add({ value: f.value, docId: d, src: 'linked', score: 3, why: f.why }); continue;
+          }
           add({ value: v, docId: d, src: 'linked', score: sourceDocs.has(d) ? 3 : 2 });
         }
       }
@@ -265,7 +301,7 @@ export function buildEvents(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKd
     const added = g.recs.every(r => r.docId === USER_DOC);
     const ev: KEvent = {
       id, cte, stage: g.stage, group: g.group, title: '', party, dateFrom: dates[0], dateTo: dates[dates.length - 1] !== dates[0] ? dates[dates.length - 1] : undefined,
-      docIds, recIds: g.recs.map(r => r.id), level: levelOf(g.recs, t), linked: g.recs.some(r => t.hits.has(r.id)), added,
+      docIds, recIds: [...new Set(g.recs.map(r => r.id.split('#')[0]))], level: levelOf(g.recs, t), linked: g.recs.some(r => t.hits.has(r.id.split('#')[0])), added,
       vals, lineKeys, lines, have: all.filter(v => v.required && (v.status === 'ok' || v.status === 'user')).length, need: all.filter(v => v.required).length,
       doubts: all.filter(v => v.status === 'doubt').length, aiNote: ai?.notes?.find(n => n.event === id)?.note,
     };
@@ -279,7 +315,7 @@ export function buildEvents(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKd
 const labelQty = (cols: { key: string; label: string }[]) => `${cols.find(c => c.key === 'quantity')?.label ?? 'Quantity'}${cols.some(c => c.key === 'unit') ? ' (unit)' : ''}`;
 function mostCommon(a: string[]) { const n = new Map<string, number>(); a.forEach(x => n.set(x, (n.get(x) ?? 0) + 1)); return [...n.entries()].sort((x, y) => y[1] - x[1])[0]?.[0]; }
 function dedupe(cs: Cand[], key: string) { const out: Cand[] = []; for (const c of cs) if (!out.some(o => same(o.value, c.value, key))) out.push(c); return out; }
-function levelOf(rs: Rec[], t: Trace) { const l = rs.map(r => t.hits.get(r.id)?.level).filter(Boolean); return l.includes('lot') ? 'lot' : l[0] ?? ''; }
+function levelOf(rs: Rec[], t: Trace) { const l = rs.map(r => t.hits.get(r.id.split('#')[0])?.level).filter(Boolean); return l.includes('lot') ? 'lot' : l[0] ?? ''; }
 
 /** Why a candidate makes no sense at this event (undefined = keep it). */
 function reject(key: string, cd: Cand, cte: string, catchEv: boolean, cargo: Set<string>, docType?: string): string | undefined {
@@ -303,13 +339,19 @@ function choose(cands: Cand[], key: string): { best: Cand; others: Cand[]; confl
   const groups: { rep: Cand; score: number; members: Cand[] }[] = [];
   for (const c of cands) {
     const g = groups.find(x => same(x.rep.value, c.value, key) && (key !== 'quantity' || uomGroup(x.rep.unit) === uomGroup(c.unit)));
-    if (g) { g.score += c.score; g.members.push(c); if (c.value.length > g.rep.value.length && key !== 'quantity') g.rep = { ...c, score: g.rep.score }; }
+    if (g) {
+      g.score += c.score; g.members.push(c);
+      // the fuller wording wins, but for species the more specific one (one species rather than a list) does
+      const better = key === 'x:species' ? (splitList(c.value).length < splitList(g.rep.value).length || (splitList(c.value).length === splitList(g.rep.value).length && c.value.length > g.rep.value.length))
+        : key !== 'quantity' && c.value.length > g.rep.value.length;
+      if (better) g.rep = { ...c, score: g.rep.score };
+    }
     else groups.push({ rep: c, score: c.score, members: [c] });
   }
   groups.sort((a, b) => b.score - a.score);
   const best = groups[0].rep, others = groups.slice(1).map(g => ({ ...g.rep, score: g.score }));
   let conflict: string | undefined;
-  const rivals = groups.slice(1).filter(g => g.score >= groups[0].score * 0.4 && (key !== 'quantity' || uomGroup(g.rep.unit) === uomGroup(best.unit)) && !(key === 'reference' || key === 'x:owner'));
+  const rivals = groups.slice(1).filter(g => g.score >= groups[0].score * 0.4 && (key !== 'quantity' || uomGroup(g.rep.unit) === uomGroup(best.unit)) && !(key === 'reference' || key === 'x:owner' || key === 'product'));
   if (key === 'date' && rivals.length) { const d = (x: string) => Date.parse(x); if (rivals.every(r => Math.abs(d(r.rep.value) - d(best.value)) <= 86400000)) rivals.length = 0; }
   if (rivals.length) conflict = `The documents disagree: ${[best, ...rivals.map(r => r.rep)].slice(0, 3).map(x => `"${x.value}${x.unit ? ' ' + x.unit : ''}"`).join(' vs ')}.`;
   return { best, others, conflict };

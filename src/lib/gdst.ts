@@ -3,7 +3,7 @@
 import type { CaseMeta } from './types';
 import type { Model, Trace } from './engine';
 import type { Std } from './standards';
-import { buildEvents, isMaster, partyKey, same, scopeOf, VESSEL_FACTS, type AiKdeReview, type KEvent, type KVal } from './kevents';
+import { buildEvents, isMaster, partyKey, same, scopeOf, splitList, VESSEL_FACTS, type AiKdeReview, type KEvent, type KVal } from './kevents';
 
 export interface Fact { scope: string; key: string; label: string; v: KVal; events: string[] }
 export interface VesselRow { id: string; name: string; scope: string; facts: Record<string, Fact>; events: string[] }
@@ -22,13 +22,14 @@ const CATCH = /^(Fishing|Landing|Transshipment|Farm harvest|Hatchery|Feed mill|H
 
 /** One value from the same fact seen on several events. */
 function merge(vs: KVal[]): KVal {
-  const sorted = [...vs].sort((a, b) => rank[a.status] - rank[b.status]);
+  const sorted = [...vs].sort((a, b) => rank[a.status] - rank[b.status] || (a.key === 'x:species' ? splitList(a.value).length - splitList(b.value).length : 0));
   const best: KVal = { ...sorted[0], alts: [...sorted[0].alts], rejected: [...sorted[0].rejected] };
   best.required = vs.some(v => v.required);
   for (const v of sorted.slice(1)) {
     if (v.value && best.value && !same(v.value, best.value, v.key) && !best.alts.some(a => same(a.value, v.value!, v.key))) {
       best.alts.push({ value: v.value, unit: v.unit, docId: v.docId, src: v.src ?? 'record', score: 0 });
-      if (best.status === 'ok' && v.status === 'ok') { best.status = 'doubt'; best.why = 'Different documents give different values.'; }
+      // each company names the product its own way: that is not a conflict
+      if (best.status === 'ok' && v.status === 'ok' && v.key !== 'product') { best.status = 'doubt'; best.why = 'Different documents give different values.'; }
     }
     for (const a of v.alts) if (best.value && !same(a.value, best.value, v.key) && !best.alts.some(x => same(x.value, a.value, v.key))) best.alts.push(a);
     for (const r of v.rejected) if (!best.rejected.some(x => same(x.value, r.value, v.key))) best.rejected.push(r);
