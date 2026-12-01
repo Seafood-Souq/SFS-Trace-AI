@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CaseMeta, Doc, Part, Profile } from './lib/types';
 import { loadCases, saveCases, loadProfiles, saveProfiles, loadSettings, saveSettings, deleteFiles, clearAll } from './lib/store';
 import { Modal } from './components/ui';
-import { clearToken } from './lib/auth';
+import { apiFetch, clearToken } from './lib/auth';
 import { checkKdes, docsFor, extractOne, guessLot, health, hintsFor, readOrder, runReview, updateProfiles, uploadFile } from './lib/pipeline';
 import { buildModel, runTrace } from './lib/engine';
 import { runChecks } from './lib/checks';
@@ -180,7 +180,7 @@ export default function App() {
     setResetting(true);
     for (const c of running.current.values()) c.abort();
     running.current.clear();
-    try { await fetch('/api/reset', { method: 'POST' }); } catch { /* server may be restarting */ }
+    try { await apiFetch('/api/reset', { method: 'POST' }); } catch { /* server may be restarting */ }
     await clearAll();
     casesRef.current = []; setCases([]); setProfiles([]);
     setResetting(false); setResetOpen(false); setView({ name: 'new' });

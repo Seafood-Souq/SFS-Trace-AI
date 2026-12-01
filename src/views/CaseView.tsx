@@ -8,6 +8,7 @@ import { stdFor } from '../lib/standards';
 import { buildEvents, eventsCsv } from '../lib/kevents';
 import { buildReport, exportDocx, download, reviewPayload } from '../lib/report';
 import { getFile } from '../lib/store';
+import { apiFetch } from '../lib/auth';
 import { health, type Pace } from '../lib/pipeline';
 import { alnum, dateOnly, fmtDate, fmtN, fmtRange, variants } from '../lib/normalize';
 import { DropZone, Ext, Modal, Sev, size, useToast, copyText, type PickedFile } from '../components/ui';
@@ -565,7 +566,7 @@ function Viewer({ d, part, page }: { d: Doc; part?: Part; page?: number }) {
     if (d.partKind === 'pdf' || d.partKind === 'image') {
       (async () => {
         let blob = await getFile(d.id);
-        if (!blob) { const r = await fetch('/api/file/' + d.id); if (r.ok) blob = await r.blob(); }
+        if (!blob) { const r = await apiFetch('/api/file/' + d.id); if (r.ok) blob = await r.blob(); }
         if (!blob) { setMissing(true); return; }
         if (d.partKind === 'pdf') { setPdf(blob); return; }
         u = URL.createObjectURL(new Blob([blob], { type: d.mime })); setUrl(u);

@@ -3,21 +3,22 @@ import type { AiReview, CaseMeta, Doc, Extraction, Part, Profile } from './types
 import type { AiKdeReview } from './kevents';
 import { getFile, putFile } from './store';
 import { alnum } from './normalize';
+import { apiFetch } from './auth';
 
 export interface Pace { limit: number; max: number; running: number; queued: number; pausedForMs: number }
 export async function health(): Promise<{ ok: boolean; auth?: boolean; ai: { ready: boolean; mock: boolean; model: string; lite?: string; thinking?: string }; pace?: Pace }> {
-  try { const r = await fetch('/api/health'); return await r.json(); } catch { return { ok: false, ai: { ready: false, mock: false, model: '' } }; }
+  try { const r = await apiFetch('/api/health'); return await r.json(); } catch { return { ok: false, ai: { ready: false, mock: false, model: '' } }; }
 }
 
 export async function uploadFile(file: File, path = ''): Promise<Part[]> {
-  const r = await fetch(`/api/upload?name=${encodeURIComponent(file.name)}&path=${encodeURIComponent(path)}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } });
+  const r = await apiFetch(`/api/upload?name=${encodeURIComponent(file.name)}&path=${encodeURIComponent(path)}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error ?? 'Upload failed');
   const parts: Part[] = j.parts;
   await putFile(parts[0].id, file);
   // keep unpacked attachments locally too, so documents can be viewed after a reload
   for (const p of parts.slice(1)) if (p.size && !p.skipped) {
-    try { const b = await (await fetch('/api/file/' + p.id)).blob(); await putFile(p.id, b); } catch { /* viewer will say unavailable */ }
+    try { const b = await (await apiFetch('/api/file/' + p.id)).blob(); await putFile(p.id, b); } catch { /* viewer will say unavailable */ }
   }
   return parts;
 }
@@ -52,7 +53,7 @@ async function poll(jobId: string, signal?: AbortSignal): Promise<{ result: any;
   for (;;) {
     if (signal?.aborted) throw new Error('Stopped');
     await sleep(1500);
-    const r = await fetch('/api/job/' + jobId);
+    const r = await apiFetch('/api/job/' + jobId);
     if (r.status === 404) throw new Error('The server restarted while reading. Retry.');
     const j = await r.json();
     if (j.status === 'done') return j;
@@ -61,18 +62,18 @@ async function poll(jobId: string, signal?: AbortSignal): Promise<{ result: any;
 }
 
 async function ensureOnServer(p: Part) {
-  const r = await fetch('/api/file/' + p.id, { method: 'HEAD' });
+  const r = await apiFetch('/api/file/' + p.id, { method: 'HEAD' });
   if (r.ok) return;
   const blob = await getFile(p.id);
   if (!blob) throw new Error('The original file is no longer available. Upload it again.');
   const q = new URLSearchParams({ id: p.id, name: p.name, path: p.path ?? '', parent: p.parentId ?? '' });
-  const rr = await fetch('/api/restore?' + q, { method: 'POST', body: blob });
+  const rr = await apiFetch('/api/restore?' + q, { method: 'POST', body: blob });
   if (!rr.ok) throw new Error('Could not restore the file on the server.');
 }
 
 export async function extractOne(p: Part, hints: string, signal?: AbortSignal, full = false): Promise<{ extraction: Extraction; model?: string; ms?: number; usage?: any }> {
   await ensureOnServer(p);
-  const r = await fetch('/api/extract', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ partId: p.id, hints, full }) });
+  const r = await apiFetch('/api/extract', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ partId: p.id, hints, full }) });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error ?? 'Could not start reading');
   const done = await poll(j.jobId, signal);
@@ -80,7 +81,7 @@ export async function extractOne(p: Part, hints: string, signal?: AbortSignal, f
 }
 
 export async function runReview(payload: any): Promise<AiReview> {
-  const r = await fetch('/api/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  const r = await apiFetch('/api/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error ?? 'Review failed');
   const done = await poll(j.jobId);
@@ -94,7 +95,7 @@ export async function checkKdes(c: CaseMeta): Promise<AiKdeReview> {
   const { buildEvents, aiKdePayload, aiSig } = await import('./kevents');
   const m = buildModel(c); const t = runTrace(m, c.lot, [...c.aliases, ...cleanAliases(m, c.aiReview?.lot_aliases ?? [])]);
   const std = stdFor(c, m, t); const evs = buildEvents(c, m, t, std);
-  const r = await fetch('/api/kde-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(aiKdePayload(c, m, t, std, evs)) });
+  const r = await apiFetch('/api/kde-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(aiKdePayload(c, m, t, std, evs)) });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error ?? 'KDE check failed');
   const done = await poll(j.jobId);

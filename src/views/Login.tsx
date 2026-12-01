@@ -1,6 +1,6 @@
 // Team password screen, shown inside the app (works in AI Studio's sandboxed preview: no form post, no cookies).
 import React, { useState } from 'react';
-import { setToken } from '../lib/auth';
+import { apiFetch, setToken } from '../lib/auth';
 
 export function Login({ onDone }: { onDone: () => void }) {
   const [pw, setPw] = useState('');
@@ -10,7 +10,7 @@ export function Login({ onDone }: { onDone: () => void }) {
     if (!pw || busy) return;
     setBusy(true); setErr('');
     try {
-      const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
+      const r = await apiFetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
       const j = await r.json().catch(() => ({}));
       if (r.ok && j.token) { setToken(j.token); onDone(); }
       else setErr(j.error ?? 'Sign-in failed. Try again.');
