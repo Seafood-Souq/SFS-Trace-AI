@@ -17,25 +17,30 @@ export interface Std {
   certified: boolean;
 }
 
-/* ---------------- FSMA 204 (general food) ---------------- */
-const F = (key: Col['key'], label: string, hint?: string): Col => ({ key, label, hint });
-const FSMA_COLS = [
-  F('lot', 'Traceability lot code', 'e.g. LQ166-19:36I0364L (several: comma separated)'), F('product', 'Product'), F('quantity', 'Quantity', 'number'),
-  F('unit', 'Unit', 'cases, trays, kg…'), F('location', 'Location', 'where it happened (site, warehouse)'), F('counterparty', 'Ship-from / ship-to', 'the other party'),
-  F('date', 'Date', 'e.g. 12/11/2026 or 2026-11-12'), F('reference', 'Reference document', 'e.g. GRN 81234, BOL MEDU…'), F('lotSource', 'Lot code source', 'who assigned the lot code'),
-];
-const FSMA_CTES = ['Harvesting / catch', 'Landing', 'Receiving', 'Transformation', 'Initial packing', 'Shipping', 'Delivery'];
-const ALL9 = ['lot', 'product', 'quantity', 'unit', 'location', 'counterparty', 'date', 'reference', 'lotSource'];
-const FSMA_REQ: Record<string, string[]> = {
-  'Harvesting / catch': ['lot', 'product', 'quantity', 'unit', 'location', 'date', 'reference'],
-  'Landing': ['lot', 'product', 'quantity', 'unit', 'location', 'date', 'reference'],
-  'Receiving': ALL9, 'Transformation': ['lot', 'product', 'quantity', 'unit', 'location', 'date', 'reference'],
-  'Initial packing': ['lot', 'product', 'quantity', 'unit', 'location', 'date', 'reference', 'lotSource'], 'Shipping': ALL9,
-  'Delivery': ['lot', 'product', 'quantity', 'unit', 'location', 'counterparty', 'date', 'reference'],
+/* ---------------- FSMA 204 (other food) ----------------
+   The Food Traceability Rule's own Critical Tracking Events and the KDEs it lists for each (21 CFR 1.1325-1.1350).
+   No catch, landing or vessel events: those belong to seafood (GDST). */
+const F = (key: string, label: string, hint?: string, cond?: boolean): Col => ({ key: key as Col['key'], label, hint, cond });
+const TLC = (label = 'Traceability lot code') => F('lot', label, 'the lot code on the product, e.g. LQ166-19:36I0364L');
+const PROD = F('product', 'Product description', 'product name, and brand / pack size if any');
+const QTY = [F('quantity', 'Quantity', 'number'), F('unit', 'Unit of measure', 'cases, trays, kg…')];
+const REF = F('reference', 'Reference document (type and number)', 'e.g. BOL MEDU1234567, GRN 81234');
+const TLCSRC = F('lotSource', 'Traceability lot code source', 'where the lot code was assigned (site name and address)');
+const FSMA: Record<string, Col[]> = {
+  'Harvesting': [F('product', 'Commodity (and variety)'), ...QTY, F('location', 'Farm / field where harvested'), F('date', 'Harvest date', 'e.g. 12/11/2026'), F('counterparty', 'Immediate subsequent recipient', 'who the harvest went to'), REF],
+  'Cooling': [F('product', 'Commodity (and variety)'), ...QTY, F('location', 'Cooling location'), F('date', 'Cooling date', 'e.g. 12/11/2026'), F('x:harvestLoc', 'Location where harvested'), REF],
+  'Initial packing': [TLC('Traceability lot code assigned'), PROD, ...QTY, F('location', 'Packing location'), F('date', 'Packing date', 'e.g. 12/11/2026'), F('x:harvestLoc', 'Harvest location and date'), F('x:coolingLoc', 'Cooling location and date', '', true), TLCSRC, REF],
+  'Transformation': [TLC('New traceability lot code'), F('product', 'Product description (new food)'), ...QTY, F('location', 'Transformation location'), F('date', 'Date transformation completed', 'e.g. 12/11/2026'),
+    F('x:inputLots', 'Input traceability lot codes', 'lot codes of the ingredients / raw materials used'), TLCSRC, REF],
+  'Shipping': [TLC(), PROD, ...QTY, F('location', 'Ship-from location'), F('counterparty', 'Ship-to (immediate subsequent recipient)'), F('date', 'Ship date', 'e.g. 12/11/2026'), TLCSRC, REF],
+  'Receiving': [TLC(), PROD, ...QTY, F('location', 'Receiving location'), F('counterparty', 'Immediate previous source (shipped from)'), F('date', 'Receive date', 'e.g. 12/11/2026'), TLCSRC, REF],
 };
+const FSMA_CTES = ['Harvesting', 'Cooling', 'Initial packing', 'Transformation', 'Shipping', 'Receiving'];
+const FSMA_OPT = new Set(['x:coolingLoc']);
+// processed food: production and packing are one transformation; customer deliveries are the customer's receiving
 const FSMA_OF: Partial<Record<Stage, string>> = {
-  source: 'Harvesting / catch', raw_receipt: 'Receiving', production: 'Transformation', packing: 'Initial packing', factory_dispatch: 'Shipping',
-  transport: 'Shipping', warehouse_receipt: 'Receiving', warehouse_dispatch: 'Shipping', customer_delivery: 'Delivery',
+  source: 'Harvesting', raw_receipt: 'Receiving', production: 'Transformation', packing: 'Transformation', factory_dispatch: 'Shipping',
+  transport: 'Shipping', warehouse_receipt: 'Receiving', warehouse_dispatch: 'Shipping', customer_delivery: 'Receiving',
 };
 
 /* ---------------- GDST 1.2 (seafood) ----------------
@@ -103,7 +108,7 @@ export function detectCommodity(m: Model): { id: StdId; why: string } {
     if (FISH.test(x.title) || FISH.test(x.summary ?? '')) sea++;
   }
   for (const r of m.recs) if (r.event === 'harvest' || r.event === 'landing') { if (r.vessel) { sea++; wild++; } }
-  if (sea < 3) return { id: 'fsma', why: 'no seafood found in the documents' };
+  if (sea < 3) return { id: 'fsma', why: 'not seafood (no species, catch or vessel data in the documents)' };
   const reasons = [...new Set(why)].slice(0, 2).join(', ') || 'species, vessel and catch data';
   return farm > wild ? { id: 'gdst_farm', why: `farmed seafood (${reasons})` } : { id: 'gdst_wild', why: `wild-caught seafood (${reasons})` };
 }
@@ -116,11 +121,11 @@ export function stdFor(c: Pick<CaseMeta, 'standard'>, m: Model, t?: Trace): Std 
   const auto = !c.standard || c.standard === 'auto';
   if (id === 'fsma') {
     return {
-      id, name: 'FSMA 204', short: 'FSMA 204', why: auto ? det.why : 'chosen by you', auto, ctes: FSMA_CTES, certified,
-      cols: () => FSMA_COLS, req: cte => new Set(FSMA_REQ[cte] ?? []),
-      cteOf: r => r.cte ?? (r.event === 'landing' ? 'Landing' : FSMA_OF[r.stage]), cteOfStage: st => FSMA_OF[st],
-      stagesFor: { 'Harvesting / catch': ['source'], 'Landing': ['source'], 'Receiving': ['warehouse_receipt', 'raw_receipt'], 'Transformation': ['production'],
-        'Initial packing': ['packing'], 'Shipping': ['factory_dispatch', 'transport', 'warehouse_dispatch'], 'Delivery': ['customer_delivery'] },
+      id, name: 'FSMA 204 (other food)', short: 'FSMA 204', why: auto ? det.why : 'chosen by you', auto, ctes: FSMA_CTES, certified,
+      cols: cte => FSMA[cte] ?? [], req: cte => new Set((FSMA[cte] ?? []).filter(c => !FSMA_OPT.has(c.key)).map(c => c.key)),
+      cteOf: r => r.cte && FSMA[r.cte] ? r.cte : FSMA_OF[r.stage], cteOfStage: st => FSMA_OF[st],
+      stagesFor: { 'Harvesting': ['source'], 'Cooling': ['source'], 'Initial packing': ['packing'], 'Transformation': ['production', 'packing'],
+        'Shipping': ['factory_dispatch', 'transport', 'warehouse_dispatch'], 'Receiving': ['raw_receipt', 'warehouse_receipt', 'customer_delivery'] },
     };
   }
   const farm = id === 'gdst_farm';

@@ -336,7 +336,7 @@ export function runChecks(c: CaseMeta, m: Model, t: Trace): Finding[] {
     }));
   }
   if (c.direction !== 'forward' && !hasStage('source') && !hasStage('raw_receipt') && !t.upstreamLots.length)
-    out.push(F({ sev: 'minor', title: 'No source or raw-material evidence', detail: 'Nothing links the lot back to raw-material lots, a catch certificate or a farm.', docs: [] }));
+    out.push(F({ sev: 'minor', title: 'No source or raw-material evidence', detail: stdFor(c, m, t).id === 'fsma' ? 'Nothing links the lot back to its raw materials or ingredients: no input lot codes, ingredient receipts or supplier documents. Ask the producer for the batch record listing the input lots.' : 'Nothing links the lot back to raw-material lots, a catch certificate or a farm.', docs: [] }));
 
   /* --- consistent container + seal across documents --- */
   const goodShips = realShips.filter(s => s.docs.length >= 3 && s.containers.length === 1 && !out.some(f => f.title.includes(s.containers[0])));

@@ -163,8 +163,12 @@ function tierFor(part: Part): 'main' | 'lite' {
   return 'lite';
 }
 
-export async function extractPart(part: Part, bytes: Uint8Array, hints?: string, opts: { forceMain?: boolean } = {}): Promise<{ extraction: Extraction; model: string; usage?: Usage; tier: string }> {
-  if (MOCK_DIR && !ai) return { extraction: mockFor(part), model: 'mock', tier: tierFor(part) };
+export async function extractPart(part: Part, bytes: Uint8Array, hints?: string, opts: { forceMain?: boolean } = {}): Promise<{ extraction: Extraction; model: string; usage?: Usage; usageBy?: Record<string, Usage>; tier: string }> {
+  if (MOCK_DIR && !ai) {   // test mode: plausible token counts so the cost displays can be checked
+    const u: Usage = { input: 3400 + (part.pages ?? 1) * 560, cached: 0, output: 700 + (part.pages ?? 1) * 250, thinking: 800, calls: 1 };
+    const model = tierFor(part) === 'lite' ? 'mock-lite' : 'mock';
+    return { extraction: mockFor(part), model, usage: u, usageBy: { [model]: u }, tier: tierFor(part) };
+  }
   let body = '', kind = 'document';
   if (part.kind === 'sheet') { kind = 'spreadsheet'; body = 'SPREADSHEET PREVIEW:\n' + sheetPreview(part.sheets ?? []); }
   else if (part.kind === 'email') {
@@ -184,10 +188,13 @@ export async function extractPart(part: Part, bytes: Uint8Array, hints?: string,
   const x = json as Extraction;
   if (tier === 'lite' && part.kind === 'pdf' && (x.readable === 'no' || (!x.refs?.length && !x.lots?.length && !x.events?.length && !x.units?.length))) {
     const again = await generate(contents, EXTRACTION_SCHEMA, { tier: 'main', maxOut, system: EXTRACTION_SYSTEM });
+    const usageBy: Record<string, Usage> = { [model]: usage };
+    const prev = usageBy[again.model];
+    usageBy[again.model] = prev ? { input: prev.input + again.usage.input, cached: prev.cached + again.usage.cached, output: prev.output + again.usage.output, thinking: prev.thinking + again.usage.thinking, calls: prev.calls + 1 } : again.usage;
     usage = { input: usage.input + again.usage.input, cached: usage.cached + again.usage.cached, output: usage.output + again.usage.output, thinking: usage.thinking + again.usage.thinking, calls: 2 };
-    return { extraction: again.json, model: again.model, usage, tier: 'main' };
+    return { extraction: again.json, model: again.model, usage, usageBy, tier: 'main' };
   }
-  return { extraction: x, model, usage, tier };
+  return { extraction: x, model, usage, usageBy: { [model]: usage }, tier };
 }
 
 /** Drop the quoted thread below a reply: the earlier emails are usually uploaded too. */

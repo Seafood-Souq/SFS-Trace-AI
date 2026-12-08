@@ -32,7 +32,8 @@ export interface AiKdeItem { event: string; line?: string; key: string; value?: 
 export interface AiKdeReview { at: string; model?: string; usage?: any; sig: string; items: AiKdeItem[]; notes?: { event: string; note: string }[]; error?: string }
 
 /* ---------------- what makes sense where ---------------- */
-const CATCH = /^(Fishing|Landing|Transshipment|Farm harvest|Hatchery|Feed mill|Harvesting \/ catch)$/;
+const CATCH = /^(Fishing|Landing|Transshipment|Farm harvest|Hatchery|Feed mill|Harvesting|Cooling)$/;   // raw product, before any processing
+const SEA = /^(Fishing|Landing|Transshipment|Farm harvest|Hatchery|Feed mill)$/;                       // seafood catch events only
 const PROCESSED = /\bcann(ed)?\b|\btinn?(ed)?\b|\bcans?\b|preserv|prepared|in (brine|oil|olive oil|sunflower oil|water|spring water|sauce)|pouch|retort|cooked|smoked|\bchunks?\b|flake|\bHS\s*16\d{2}|1604\d*|ready.?meal|sauce/i;
 const PACK_UNIT = /^(cases?|cartons?|ctns?|pouch(es)?|tins?|cans?|trays?|boxes|packs?|units?|pcs|pieces|jars?|bottles?)$/i;
 const AUTHORITY = /ministry|authority|department|government|agency|bureau|customs|inspectorate|council|commission|directorate|certif|registry|regulator|office of|competent/i;
@@ -129,6 +130,7 @@ export function buildEvents(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKd
   const linkedDocs = [...new Set(hit.map(r => r.docId))].filter(d => docOf(d)?.doc_type !== 'trace_report');
   const sourceDocs = new Set(linkedDocs.filter(d => SOURCE_DOCS.has(docOf(d)?.doc_type ?? '') || hit.some(r => r.docId === d && r.stage === 'source')));
   const prodDates = (t.prodDate ?? []).sort();
+  const tlcSource = m.recs.find(r => (r.stage === 'production' || r.stage === 'packing') && r.party && r.lots.some(l => lotMatches(l.code, t.targets)))?.party;
 
   /* group records into real events, and each event into lines (vessel, order, day, lot) */
   type G = { cte: string; stage: Stage; group: string; anchor: string; recs: Rec[] };
@@ -201,6 +203,7 @@ export function buildEvents(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKd
           case 'x:prodDate': { const v = [r.prodDate ? 'produced ' + fmtDate(dateOnly(r.prodDate)) : '', r.bbe ? 'best before ' + fmtDate(dateOnly(r.bbe)) : ''].filter(Boolean).join(', '); if (v) add({ value: v, docId: d, src: 'record', score: 5 }); break; }
           case 'reference': { const x = docOf(d); const ids = r.ids.filter(i => ['po', 'so', 'bol', 'grn', 'delivery_note', 'packing_list', 'invoice', 'customer_order', 'catch_cert'].includes(i.kind)).slice(0, 2).map(i => i.value);
             if (d !== USER_DOC) add({ value: [x?.doc_type.replace(/_/g, ' '), ...ids].filter(Boolean).join(' '), docId: d, src: 'record', score: 3 }); break; }
+          case 'x:inputLots': if (r.inputLots?.length) add({ value: r.inputLots.map(l => l.code).join(', '), docId: d, src: 'record', score: 5 }); break;
           case 'lotSource': if (r.lotSource) add({ value: r.lotSource, docId: d, src: sr('lotSource'), score: sc('lotSource') }); break;
         }
       }
@@ -234,6 +237,9 @@ export function buildEvents(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKd
           add({ value: v, docId: d, src: 'linked', score: sourceDocs.has(d) ? 3 : 2 });
         }
       }
+      // FSMA: the traceability lot code source is where the lot code was assigned, i.e. the site that made the lot
+      if (key === 'lotSource' && !cands.length && tlcSource && rs.some(r => r.lots.some(l => lotMatches(l.code, t.targets))))
+        cands.push({ value: tlcSource, src: 'linked', score: 2, why: 'the site that produced the lot and assigned its code' });
       if (key === 'product' && !cands.length && !catchEv && t.product) cands.push({ value: t.product, src: 'linked', score: 2, why: 'product of the traced lot' });
       if (key === 'x:prodDate' && !cands.length && prodDates.length && rs.some(r => r.lots.some(l => lotMatches(l.code, t.targets))))
         cands.push({ value: 'produced ' + prodDates.map(p => fmtDate(p)).join(', '), src: 'linked', score: 2 });
@@ -321,11 +327,11 @@ function levelOf(rs: Rec[], t: Trace) { const l = rs.map(r => t.hits.get(r.id.sp
 function reject(key: string, cd: Cand, cte: string, catchEv: boolean, cargo: Set<string>, docType?: string): string | undefined {
   const v = cd.value;
   if (cd.src === 'user') return;
-  if (catchEv && (key === 'product' || key === 'x:productForm') && PROCESSED.test(v)) return `Describes the processed product; at ${cte.toLowerCase()} the fish is still raw (e.g. whole, gutted, frozen).`;
-  if (catchEv && key === 'quantity' && cd.unit && PACK_UNIT.test(cd.unit.trim())) return `Counted in ${cd.unit}; at ${cte.toLowerCase()} the catch is weighed, not packed.`;
+  if (catchEv && (key === 'product' || key === 'x:productForm') && PROCESSED.test(v)) return SEA.test(cte) ? `Describes the processed product; at ${cte.toLowerCase()} the fish is still raw (e.g. whole, gutted, frozen).` : `Describes the processed product; at ${cte.toLowerCase()} the commodity is still raw.`;
+  if (SEA.test(cte) && key === 'quantity' && cd.unit && PACK_UNIT.test(cd.unit.trim())) return `Counted in ${cd.unit}; at ${cte.toLowerCase()} the catch is weighed, not packed.`;
   if ((key === 'location' || key === 'x:owner') && AUTHORITY.test(v)) return 'An authority, not a place or company handling the product.';
   if (key === 'location' && /Landing|Transshipment/.test(cte) && SEA_AREA.test(v)) return 'A catch area, not a landing place.';
-  if (catchEv && VESSEL_KEYS.has(key)) {
+  if (SEA.test(cte) && VESSEL_KEYS.has(key)) {
     if (docType && ['bill_of_lading', 'packing_list', 'invoice', 'loading_record', 'warehouse_transactions', 'goods_receipt', 'delivery_note_pod'].includes(docType)) return 'From a shipping document: it describes the cargo ship, not the fishing vessel.';
     if (key === 'vessel' && cargo.has(alnum(v))) return 'This is the cargo ship that carried the container, not a fishing vessel.';
   }
@@ -381,7 +387,8 @@ function titleOf(e: KEvent, rs: Rec[], m: Model): string {
   const where = e.vals.location?.value ?? e.lines[0]?.vals.location?.value ?? e.party;
   const cont = rs.flatMap(r => r.ids).find(i => i.kind === 'container')?.value;
   const n = e.lines.length;
-  const what = /Fishing|Landing|Transshipment|Harvest/i.test(e.cte) ? (n > 1 ? `${n} vessels` : e.lines[0]?.label) : cont ? `container ${cont}` : n > 1 ? `${n} ${/dispatch|delivery/.test(e.group) ? 'orders' : 'records'}` : '';
+  const vessels = e.lines.filter(l => l.vals.vessel?.value).length;
+  const what = vessels ? (vessels > 1 ? `${vessels} vessels` : e.lines[0]?.label) : cont ? `container ${cont}` : n > 1 ? `${n} ${/dispatch|delivery/.test(e.group) ? 'orders' : 'records'}` : '';
   return [where, what, when].filter(Boolean).join(' · ');
 }
 

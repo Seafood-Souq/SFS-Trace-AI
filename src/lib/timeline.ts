@@ -2,6 +2,7 @@
 // (request, replies, report), with anomalies flagged. Works on any trace; only dated records are used.
 import type { CaseMeta, Finding, Rec, Stage } from './types';
 import { STAGE_LABEL, STAGE_ORDER } from './types';
+import { stdFor } from './standards';
 import type { Model, Trace } from './engine';
 import { alnum, dateOnly, fmtDate, fmtN, isoDate } from './normalize';
 
@@ -25,6 +26,7 @@ const TITLE: Partial<Record<Stage, string>> = {
 
 export function buildTimeline(c: CaseMeta, m: Model, t: Trace): Timeline {
   const journey: TlEntry[] = [];
+  const sea = stdFor(c, m, t).id !== 'fsma';
   const recsOf = (ids: string[]) => ids.map(i => m.byId.get(i)!).filter(r => r && r.src !== 'lot');
   for (const st of STAGE_ORDER) {
     const s = t.stages.find(x => x.stage === st && x.recs.length);
@@ -61,7 +63,7 @@ export function buildTimeline(c: CaseMeta, m: Model, t: Trace): Timeline {
       const g = days(isoDate(doc.document_date), r.date);
       if (g !== undefined && g > 1) { flags.push({ sev: 'minor', text: `${doc.title} is dated ${fmtDate(isoDate(doc.document_date))}, ${g} days before the event it records (${fmtDate(dateOnly(r.date))}).` }); break; }
     }
-    journey.push({ id: 'j-' + st, kind: 'journey', from: s.dateFrom, to: s.dateTo && dateOnly(s.dateTo) !== dateOnly(s.dateFrom) ? s.dateTo : undefined, title: TITLE[st] ?? STAGE_LABEL[st], detail: d, stage: st, level: s.level, docs: s.docs, flags });
+    journey.push({ id: 'j-' + st, kind: 'journey', from: s.dateFrom, to: s.dateTo && dateOnly(s.dateTo) !== dateOnly(s.dateFrom) ? s.dateTo : undefined, title: st === 'source' && !sea ? 'Raw materials sourced' : st === 'raw_receipt' && !sea ? 'Raw materials received' : TITLE[st] ?? STAGE_LABEL[st], detail: d, stage: st, level: s.level, docs: s.docs, flags });
   }
   // order and gaps between consecutive steps
   for (let i = 1; i < journey.length; i++) {

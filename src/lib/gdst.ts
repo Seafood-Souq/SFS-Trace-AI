@@ -18,7 +18,7 @@ export interface GdstView {
 }
 
 const rank: Record<string, number> = { user: 0, ok: 1, doubt: 2, missing: 3, na: 4 };
-const CATCH = /^(Fishing|Landing|Transshipment|Farm harvest|Hatchery|Feed mill|Harvesting \/ catch)$/;
+const CATCH = /^(Fishing|Landing|Transshipment|Farm harvest|Hatchery|Feed mill|Harvesting|Cooling)$/;
 
 /** One value from the same fact seen on several events. */
 function merge(vs: KVal[]): KVal {
@@ -70,11 +70,16 @@ export function buildGdst(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKdeR
   // product: species and item once; product form as caught and after processing
   const product: Fact[] = [];
   const pf = (k: string, scope: string, label: string) => { const p = all.find(x => x.scope === scope && x.key === k); if (p) product.push(fact(p, label)); };
-  pf('x:species', 'product', 'Species');
-  pf('product', 'product', 'Item / SKU / GTIN');
-  pf('x:productForm', 'product:raw', 'Product form as caught / landed');
-  pf('x:productForm', 'product', 'Product form after processing');
-  pf('x:origin', 'product', 'Product origin');
+  if (std.id === 'fsma') {
+    pf('product', 'product', 'Product description');
+    pf('product', 'product:raw', 'Commodity as harvested');
+  } else {
+    pf('x:species', 'product', 'Species');
+    pf('product', 'product', 'Item / SKU / GTIN');
+    pf('x:productForm', 'product:raw', 'Product form as caught / landed');
+    pf('x:productForm', 'product', 'Product form after processing');
+    pf('x:origin', 'product', 'Product origin');
+  }
   const fishery = all.filter(p => p.scope === 'fishery').map(p => fact(p));
 
   // vessels: one row per vessel across fishing, landing and transshipment
@@ -108,7 +113,7 @@ export function buildGdst(c: CaseMeta, m: Model, t: Trace, std: Std, ai?: AiKdeR
   const cv = count(companies.flatMap(r => Object.values(r.facts).map(f => f.v)));
   const ev = lines.reduce((a, l) => ({ have: a.have + l.have, need: a.need + l.need }), { have: 0, need: 0 });
   const sections: Section[] = [
-    { label: 'Product and fishery', ...pv }, { label: `Vessels (${vessels.length})`, ...vv }, { label: `Companies (${companies.length})`, ...cv }, { label: `Events (${lines.length})`, ...ev },
+    { label: std.id === 'fsma' ? 'Product' : 'Product and fishery', ...pv }, { label: `Vessels (${vessels.length})`, ...vv }, { label: `Companies (${companies.length})`, ...cv }, { label: `Events (${lines.length})`, ...ev },
   ].filter(s => s.need);
   const tot = sections.reduce((a, s) => ({ have: a.have + s.have, need: a.need + s.need }), { have: 0, need: 0 });
   const doubts = [...product, ...fishery, ...vessels.flatMap(r => Object.values(r.facts)), ...companies.flatMap(r => Object.values(r.facts))].filter(f => f.v.status === 'doubt').length + lines.reduce((a, l) => a + l.doubts, 0);

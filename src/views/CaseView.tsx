@@ -1,10 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { CaseMeta, Doc, Finding, Part, Stage } from '../lib/types';
-import { STAGE_LABEL, STAGE_ORDER } from '../lib/types';
+import { STAGE_LABEL, STAGE_ORDER, stageLabel } from '../lib/types';
+
+/** Whether this trace is seafood, for wording (catch / farm vs raw materials). */
+const SeaCtx = React.createContext<boolean | undefined>(undefined);
+const useLabel = () => { const sea = React.useContext(SeaCtx); return (st: Stage) => stageLabel(st, sea); };
 import { buildModel, runTrace, cleanAliases, USER_DOC, type Model, type Trace, type Shipment } from '../lib/engine';
 import { runChecks } from '../lib/checks';
 import { kdeRows, kdeCsv, missingOf, type KdeRow } from '../lib/kde';
 import { stdFor } from '../lib/standards';
+import { caseCost, docCost, fmtUsd, usageCsv, PRICES_AS_OF } from '../lib/cost';
 import { buildEvents, eventsCsv } from '../lib/kevents';
 import { buildReport, exportDocx, download, reviewPayload } from '../lib/report';
 import { getFile } from '../lib/store';
@@ -84,12 +89,17 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
   const elapsed = c.readStarted && c.readFinished ? Math.max(1, Math.round((Date.parse(c.readFinished) - Date.parse(c.readStarted)) / 60000)) : null;
 
   return (
+    <SeaCtx.Provider value={std.id !== 'fsma'}>
     <div className="page">
       <div className="casehead">
         <div>
           <div className="h1">{c.name}</div>
           <div className="sub">{t?.product ? t.product + ' · ' : ''}{counts.done} of {counts.total} documents read{elapsed ? ` in ${elapsed} min` : ''}{c.requestedAt ? ` · request received ${new Date(c.requestedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}
-            {tok.calls > 0 && <span title={`${tok.calls} Gemini calls · input ${fmtN(tok.input)} tokens (${fmtN(tok.cached)} from cache) · output ${fmtN(tok.output)} · thinking ${fmtN(tok.thinking)}`}> · Gemini: {fmtK(tok.input)} in / {fmtK(tok.output + tok.thinking)} out tokens</span>}</div>
+            {tok.calls > 0 && (() => { const k = caseCost(c); return <span title={`Gemini at list price (${PRICES_AS_OF}): reading ${fmtUsd(k.reading)}, AI review ${fmtUsd(k.review)}, KDE check ${fmtUsd(k.kde)} · ${k.calls} calls · ${fmtN(tok.input)} tokens in, ${fmtN(tok.output + tok.thinking)} out${k.unknownModels.length ? ` · no price for ${k.unknownModels.join(', ')}` : ''}`}> · AI cost <b>{fmtUsd(k.usd)}</b>{k.unknownModels.length ? '+' : ''}</span>; })()}
+            {' · '}<select className="commsel" value={c.standard ?? 'auto'} onChange={e => update(x => ({ ...x, standard: e.target.value as any }))} title="Commodity: decides the standard, events and KDEs">
+              <option value="auto">{std.id === 'fsma' ? 'Other food' : std.id === 'gdst_farm' ? 'Seafood, farmed' : 'Seafood, wild-caught'} (detected)</option>
+              <option value="gdst_wild">Seafood, wild-caught</option><option value="gdst_farm">Seafood, farmed</option><option value="fsma">Other food</option>
+            </select></div>
         </div>
         <div className="lotbox2">
           <div className="lotbox">
@@ -161,6 +171,7 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
       {ask && <AskModal ask={ask} lot={c.lot} onClose={() => setAsk(null)} showToast={showToast} />}
       {toast}
     </div>
+    </SeaCtx.Provider>
   );
 }
 
@@ -172,6 +183,7 @@ const CORE_DOWN: Stage[] = ['production', 'factory_dispatch', 'warehouse_receipt
 const CORE_UP: Stage[] = ['source', 'raw_receipt'];
 
 function Chain({ t, dir, sel, onSel }: { t: Trace; dir: CaseMeta['direction']; sel?: Stage; onSel: (s?: Stage) => void }) {
+  const L = useLabel();
   const present = t.stages.filter(s => s.recs.length);
   if (!present.length) return <div className="sub">No stage of the chain links to this lot yet.</div>;
   // steps a complete trace should have but no document covers: shown dashed, click to add one
@@ -187,7 +199,7 @@ function Chain({ t, dir, sel, onSel }: { t: Trace; dir: CaseMeta['direction']; s
             {i > 0 && <div className="arrow">→</div>}
             <button className={'stage none click' + (on ? ' sel' : '')} onClick={() => onSel(on ? undefined : st)} title="No document covers this step. Click to add it.">
               <div className="lvl" style={{ color: 'var(--muted)' }}>Missing</div>
-              <div className="nm">{STAGE_LABEL[st]}</div>
+              <div className="nm">{L(st)}</div>
               <div className="d">No document covers this step</div>
               <div className="d" style={{ color: 'var(--blue-d)', fontWeight: 700 }}>+ Add</div>
             </button>
@@ -199,7 +211,7 @@ function Chain({ t, dir, sel, onSel }: { t: Trace; dir: CaseMeta['direction']; s
             {i > 0 && <div className="arrow">→</div>}
             <button className={`stage click ${s.level ?? 'none'}${t.breakAt === st ? ' break' : ''}${on ? ' sel' : ''}`} onClick={() => onSel(on ? undefined : st)}>
               <div className="lvl">{s.level === 'lot' ? 'Lot level' : s.level === 'shipment' ? 'Container level' : s.level === 'upstream' ? 'Source' : '—'}</div>
-              <div className="nm">{STAGE_LABEL[st]}</div>
+              <div className="nm">{L(st)}</div>
               <div><span className="q">{q !== undefined ? fmtN(q) : '–'}</span> <span className="u">{u ?? ''}</span></div>
               {s.lotQty !== undefined && s.qty !== undefined && s.qty !== s.lotQty && <div className="d">of {fmtN(s.qty)} {s.uom} in total</div>}
               <div className="d">{s.dateFrom ? fmtRange(dateOnly(s.dateFrom), dateOnly(s.dateTo)) : ''}</div>
@@ -252,6 +264,7 @@ const LEVEL_TEXT: Record<string, string> = {
 };
 
 function StagePanel({ st, c, m, t, openDoc, goKdes, onClose }: { st: Stage; c: CaseMeta; m: Model; t: Trace; openDoc: (id: string) => void; goKdes: (st: Stage, add: boolean) => void; onClose: () => void }) {
+  const L = useLabel();
   const s = t.stages.find(x => x.stage === st && x.recs.length);
   const ships = t.shipments.filter(x => x.stages[st]);
   const std = useMemo(() => stdFor(c, m, t), [m, t, c.standard]);
@@ -263,10 +276,10 @@ function StagePanel({ st, c, m, t, openDoc, goKdes, onClose }: { st: Stage; c: C
   return (
     <div className="stagepanel">
       <div className="spread">
-        <div><b style={{ fontSize: 15 }}>{STAGE_LABEL[st]}</b>{cte && <span className="muted small"> · {cte} event{rows.length !== 1 ? 's' : ''}</span>}</div>
+        <div><b style={{ fontSize: 15 }}>{L(st)}</b>{cte && <span className="muted small"> · {cte} event{rows.length !== 1 ? 's' : ''}</span>}</div>
         <div className="row">
           {cte && s && <button className="btn ghost sm" onClick={() => goKdes(st, false)}>{gaps ? `Fill ${gaps} missing KDE${gaps > 1 ? 's' : ''}` : 'See KDEs'}</button>}
-          {cte && <button className={'btn sm' + (s ? ' ghost' : '')} onClick={() => goKdes(st, true)}>+ Add {STAGE_LABEL[st].toLowerCase()} event</button>}
+          {cte && <button className={'btn sm' + (s ? ' ghost' : '')} onClick={() => goKdes(st, true)}>+ Add {L(st).toLowerCase()} event</button>}
           <button className="link" onClick={onClose}>Close</button>
         </div>
       </div>
@@ -299,6 +312,7 @@ function StagePanel({ st, c, m, t, openDoc, goKdes, onClose }: { st: Stage; c: C
 }
 
 function Overview({ c, m, t, findings, openDoc, goChecks, goKdes, onReview }: { c: CaseMeta; m: Model; t: Trace; findings: Finding[]; openDoc: (id: string) => void; goChecks: (key?: string) => void; goKdes: (st: Stage, add: boolean) => void; onReview: () => void }) {
+  const L = useLabel();
   const [sel, setSel] = useState<Stage | undefined>();
   const ships = t.shipments.filter(s => !s.key.startsWith('doc:'));
   const orders = new Map<string, boolean>(); ships.forEach(s => s.orders.forEach(o => orders.set(alnum(o.order), (orders.get(alnum(o.order)) ?? false) || o.pod)));
@@ -313,7 +327,7 @@ function Overview({ c, m, t, findings, openDoc, goChecks, goKdes, onReview }: { 
         <Chain t={t} dir="both" sel={sel} onSel={setSel} />
         {sel ? <StagePanel st={sel} c={c} m={m} t={t} openDoc={openDoc} goKdes={goKdes} onClose={() => setSel(undefined)} />
           : <div className="small muted" style={{ marginTop: 4 }}>Click a step to see the records, quantities and documents behind it.</div>}
-        {t.breakAt && <div className="note amber" style={{ marginTop: 10 }}>From <b>{STAGE_LABEL[t.breakAt]}</b> onwards no document records the lot code. The trace continues through container, pallet and order numbers, so it shows which customers got stock <i>from the container</i>, not necessarily from this lot.</div>}
+        {t.breakAt && <div className="note amber" style={{ marginTop: 10 }}>From <b>{L(t.breakAt)}</b> onwards no document records the lot code. The trace continues through container, pallet and order numbers, so it shows which customers got stock <i>from the container</i>, not necessarily from this lot.</div>}
       </div>
       <div className="kpis">
         <div className="kpi"><div className="v">{c.docs.filter(d => d.status === 'done').length}</div><div className="l">documents read</div></div>
@@ -357,6 +371,7 @@ function Overview({ c, m, t, findings, openDoc, goChecks, goKdes, onReview }: { 
 /* ================================================================== */
 
 function TraceTab({ m, t, openDoc, c }: { m: Model; t: Trace; openDoc: (id: string) => void; c: CaseMeta }) {
+  const sea = React.useContext(SeaCtx);
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const ships = t.shipments.filter(s => !s.key.startsWith('doc:'));
@@ -371,7 +386,7 @@ function TraceTab({ m, t, openDoc, c }: { m: Model; t: Trace; openDoc: (id: stri
     <div className="stack">
       <div className="spread">
         <div className="sub">Every shipment that carries lot <b>{c.lot}</b>, from the factory to the customer. Click a row for the records behind it.</div>
-        <input className="searchbox" placeholder="Find any pallet, SSCC, container, order, lot, vessel…" value={q} onChange={e => setQ(e.target.value)} />
+        <input className="searchbox" placeholder={sea === false ? "Find any pallet, SSCC, container, order or lot…" : "Find any pallet, SSCC, container, order, lot, vessel…"} value={q} onChange={e => setQ(e.target.value)} />
       </div>
       {search && (
         <div className="card pad">
@@ -416,7 +431,7 @@ function TraceTab({ m, t, openDoc, c }: { m: Model; t: Trace; openDoc: (id: stri
       )}
       {[...t.hits].some(([, h]) => h.level === 'upstream') && (
         <div className="card pad">
-          <h3>Upstream: raw material, landing and catch</h3>
+          <h3>{sea === false ? 'Upstream: raw materials and ingredients' : 'Upstream: raw material, landing and catch'}</h3>
           <RecTable recs={[...t.hits].filter(([, h]) => h.level === 'upstream').map(([k]) => k)} m={m} t={t} openDoc={openDoc} />
         </div>
       )}
@@ -426,9 +441,10 @@ function TraceTab({ m, t, openDoc, c }: { m: Model; t: Trace; openDoc: (id: stri
 }
 
 function ShipmentDetail({ s, m, t, openDoc }: { s: Shipment; m: Model; t: Trace; openDoc: (id: string) => void }) {
+  const L = useLabel();
   return (
     <div className="stack" style={{ gap: 10, padding: '6px 2px' }}>
-      <div className="chips">{STAGE_ORDER.filter(st => s.stages[st]).map(st => { const q = s.stages[st]!; return <span key={st} className={'tag ' + (q.level === 'lot' ? 'green' : 'amber')}>{STAGE_LABEL[st]}: {q.lotQty !== undefined ? fmtN(q.lotQty) + ' lot / ' : ''}{q.qty !== undefined ? fmtN(q.qty) + ' ' + (q.uom ?? '') : '–'}</span>; })}</div>
+      <div className="chips">{STAGE_ORDER.filter(st => s.stages[st]).map(st => { const q = s.stages[st]!; return <span key={st} className={'tag ' + (q.level === 'lot' ? 'green' : 'amber')}>{L(st)}: {q.lotQty !== undefined ? fmtN(q.lotQty) + ' lot / ' : ''}{q.qty !== undefined ? fmtN(q.qty) + ' ' + (q.uom ?? '') : '–'}</span>; })}</div>
       {s.orders.length > 0 && <div className="small"><b>Orders:</b> {s.orders.map(o => `${o.order} (${fmtN(o.qty)} ${o.uom ?? ''}${o.date ? ', ' + fmtDate(dateOnly(o.date)) : ''}${o.customer ? ', ' + o.customer : ''}${o.pod ? ', POD ✓' : ', no POD'})`).join(' · ')}</div>}
       <RecTable recs={s.recs} m={m} t={t} openDoc={openDoc} />
     </div>
@@ -436,6 +452,7 @@ function ShipmentDetail({ s, m, t, openDoc }: { s: Shipment; m: Model; t: Trace;
 }
 
 function RecTable({ recs, m, t, openDoc }: { recs: string[]; m: Model; t: Trace; openDoc: (id: string) => void }) {
+  const L = useLabel();
   const [all, setAll] = useState(false);
   const rows = recs.map(r => m.byId.get(r)!).filter(r => r && r.src !== 'lot')
     .sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage) || (a.date ?? '').localeCompare(b.date ?? ''));
@@ -447,7 +464,7 @@ function RecTable({ recs, m, t, openDoc }: { recs: string[]; m: Model; t: Trace;
         <tbody>
           {shown.map(r => (
             <tr key={r.id}>
-              <td className="small"><b>{STAGE_LABEL[r.stage]}</b>{r.event && <div className="muted">{r.event}</div>}</td>
+              <td className="small"><b>{L(r.stage)}</b>{r.event && <div className="muted">{r.event}</div>}</td>
               <td className="small">{fmtDate(r.date)}</td>
               <td className="small mono">{r.lots.map(l => l.code).join(', ') || <span className="muted">not recorded</span>}{r.labelLot && <div className="muted">label: {r.labelLot}</div>}</td>
               <td className="num">{r.qty !== undefined ? fmtN(r.qty) : ''} <span className="muted small">{r.uom ?? ''}</span></td>
@@ -478,7 +495,7 @@ function DocsTab({ c, m, t, sel, setSel, onRetry, onSkip, onAddFiles }: { c: Cas
         <Ext name={d.name} />
         <div className="grow">
           <div className="nm">{d.extraction?.title || d.name}</div>
-          <div className="meta">{d.extraction ? d.extraction.doc_type.replace(/_/g, ' ') + ' · ' : ''}{d.path ? d.path + ' · ' : ''}{size(d.size)}{inTrace.has(d.id) && <span className="tag green" style={{ marginLeft: 6, fontSize: 9.5, padding: '0 5px' }}>in trace</span>}</div>
+          <div className="meta">{d.extraction ? d.extraction.doc_type.replace(/_/g, ' ') + ' · ' : ''}{d.path ? d.path + ' · ' : ''}{size(d.size)}{d.usage ? ' · ' + fmtUsd(docCost(d).usd) : ''}{inTrace.has(d.id) && <span className="tag green" style={{ marginLeft: 6, fontSize: 9.5, padding: '0 5px' }}>in trace</span>}</div>
         </div>
         <span className={'st ' + d.status}>{d.status === 'reading' ? <span className="spin" style={{ width: 12, height: 12 }} /> : d.status === 'done' ? (d.extraction?.readable === 'yes' ? 'read' : d.extraction?.readable === 'partial' ? 'partly' : 'unreadable') : d.status}</span>
       </div>
@@ -490,6 +507,7 @@ function DocsTab({ c, m, t, sel, setSel, onRetry, onSkip, onAddFiles }: { c: Cas
       <div className="stack" style={{ gap: 12 }}>
         <div className="card doclist">{roots.map(d => <Item key={d.id} d={d} depth={0} />)}</div>
         <DropZone compact onFiles={onAddFiles} />
+        <CostCard c={c} />
       </div>
       {cur ? <DocDetail d={cur} part={c.parts.find(p => p.id === cur.id)} m={m} onRetry={onRetry} onSkip={onSkip} c={c} /> : <div className="card pad sub">No documents.</div>}
     </div>
@@ -507,7 +525,7 @@ function DocDetail({ d, part, m, onRetry, onSkip, c }: { d: Doc; part?: Part; m:
       <div className="card pad">
         <div className="spread">
           <div className="grow"><div style={{ fontWeight: 700, fontSize: 15 }}>{x?.title || d.name}</div>
-            <div className="sub">{d.name}{parent ? ` · from ${parent.name}` : ''}{d.pages ? ` · ${d.pages} pages` : ''}{d.model ? ` · read by ${d.model}${d.ms ? ` in ${Math.round(d.ms / 1000)}s` : ''}` : ''}{d.usage ? ` · ${fmtK(d.usage.input)} in / ${fmtK(d.usage.output + d.usage.thinking)} out tokens` : ''}</div></div>
+            <div className="sub">{d.name}{parent ? ` · from ${parent.name}` : ''}{d.pages ? ` · ${d.pages} pages` : ''}{d.model ? ` · read by ${d.model}${d.ms ? ` in ${Math.round(d.ms / 1000)}s` : ''}` : ''}{d.usage ? ` · ${fmtK(d.usage.input)} in / ${fmtK(d.usage.output + d.usage.thinking)} out tokens · ${(() => { const k = docCost(d); return fmtUsd(k.usd) + (k.unknown ? '+' : ''); })()}` : ''}</div></div>
           {d.status === 'failed' && <button className="btn ghost sm" onClick={() => onRetry([d.id])}>Retry</button>}
           {d.status === 'done' && /lite/.test(d.model ?? '') && <button className="btn ghost sm" onClick={() => onRetry([d.id], true)} title="Uses the full model: better on poor scans, costs more">Read again (full model)</button>}
           {d.status === 'done' && !/lite/.test(d.model ?? '') && <button className="btn ghost sm" onClick={() => onRetry([d.id])}>Read again</button>}
@@ -658,6 +676,25 @@ function ReportTab({ c, m, t, findings, update, showToast }: { c: CaseMeta; m: M
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** What Gemini cost for this trace, at Google's list prices, from the token counts recorded on every call. */
+function CostCard({ c }: { c: CaseMeta }) {
+  const k = caseCost(c);
+  if (!k.calls) return null;
+  return (
+    <div className="card pad costcard">
+      <div className="spread"><b>AI cost of this trace</b><span className="bignum2">{fmtUsd(k.usd)}{k.unknownModels.length ? '+' : ''}</span></div>
+      <dl className="kv small" style={{ marginTop: 6 }}>
+        <dt>Reading {k.docsRead} documents</dt><dd>{fmtUsd(k.reading)} <span className="muted">· {fmtUsd(k.perDoc)} per document · {fmtUsd(k.perPage)} per page</span></dd>
+        {k.review > 0 && <><dt>AI review</dt><dd>{fmtUsd(k.review)}</dd></>}
+        {k.kde > 0 && <><dt>KDE check</dt><dd>{fmtUsd(k.kde)}</dd></>}
+        {k.byModel.map(r => <React.Fragment key={r.model}><dt className="muted">{r.model}</dt><dd className="muted">{r.usage.calls} calls · {fmtK(r.usage.input)} in · {fmtK(r.usage.output + r.usage.thinking)} out{r.usd !== undefined ? ' · ' + fmtUsd(r.usd) : ' · price not known'}</dd></React.Fragment>)}
+      </dl>
+      <div className="small muted" style={{ marginTop: 6 }}>Gemini paid list prices ({PRICES_AS_OF}), from the token counts Google returned. Your Google Cloud bill is the final word.</div>
+      <button className="link small" style={{ marginTop: 4 }} onClick={() => download(`${alnum(c.name)}_AI_usage.csv`, '\ufeff' + usageCsv(c), 'text/csv')}>Download usage per document (.csv)</button>
     </div>
   );
 }

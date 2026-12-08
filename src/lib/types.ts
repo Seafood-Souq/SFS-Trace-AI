@@ -188,10 +188,16 @@ export const STAGE_ORDER: Stage[] = [
 ];
 
 export const STAGE_LABEL: Record<Stage, string> = {
-  source: 'Source (catch / farm)', raw_receipt: 'Raw material in', production: 'Production', packing: 'Packing & labelling',
+  source: 'Source / origin', raw_receipt: 'Raw material in', production: 'Production', packing: 'Packing & labelling',
   factory_dispatch: 'Factory dispatch', transport: 'Shipping', warehouse_receipt: 'Warehouse in',
   warehouse_stock: 'Warehouse stock', warehouse_dispatch: 'Warehouse out', customer_delivery: 'Customer', other: 'Other',
 };
+
+/** Stage name in the trace's own terms: seafood starts at the catch or farm, other food at its raw materials. */
+export function stageLabel(st: Stage, seafood?: boolean): string {
+  if (st === 'source' && seafood !== undefined) return seafood ? 'Catch / farm' : 'Raw materials';
+  return STAGE_LABEL[st];
+}
 
 export interface Ident { kind: RefKind; value: string; norm: string }
 
@@ -253,6 +259,7 @@ export interface Doc {
   model?: string;
   ms?: number;
   usage?: { input: number; cached: number; output: number; thinking: number; calls: number };
+  usageBy?: Record<string, { input: number; cached: number; output: number; thinking: number; calls: number }>;   // per model, for exact cost
   full?: boolean;              // read with the full model on the next run
 }
 

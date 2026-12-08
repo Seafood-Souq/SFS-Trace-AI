@@ -69,6 +69,25 @@ Production: `npm run build && npm start`.
 - `src/views/*`: the screens. Traces, profiles and file copies are kept in the browser (localStorage + IndexedDB).
 
 ## Testing without a key
+## Seafood or other food
+
+Every trace is either **seafood** or **other food**. Choose it on the New trace screen or change it in the trace header; by default it is detected from the documents (species, catch certificates, landing records, vessels, fish or shellfish products).
+
+- **Seafood, wild-caught or farmed:** GDST 1.2. Fishing, transshipment, landing (or feed mill, hatchery, farm harvest), processing, shipping and receiving, with species, vessels, catch area, gear and certification.
+- **Other food:** FSMA 204, using the rule's own Critical Tracking Events and the KDEs it lists for each: Harvesting, Cooling, Initial packing, Transformation (new lot code, input lot codes, date completed), Shipping and Receiving (ship-from / ship-to, traceability lot code source, reference document type and number). There are no fishing, landing or vessel events or fields. The traceability lot code source is filled from the site that produced the lot.
+
+The choice also sets the wording across the app (catch / farm vs raw materials), the timeline, the checks and a hint to Gemini when reading.
+
+## What it costs (AI)
+
+Every Gemini call returns its token counts. The app keeps them per document and per model, and prices them at Google's paid list prices (table and date in `src/lib/cost.ts`):
+
+- **Trace header:** "AI cost" for the trace; hover for reading vs AI review vs KDE check.
+- **Documents tab:** the cost of each document, and a summary card with cost per document, per page and per model. "Download usage per document (.csv)" gives one row per document and model with token counts and cost, ready for pricing analysis.
+- **Home:** the cost of each trace and the running total and average.
+
+Re-reads, the AI review and the KDE check are included. A model with no known price is shown with a "+" and listed. Your Google Cloud bill is the final word; update `src/lib/cost.ts` when Google changes prices.
+
 ## KDEs, the GDST way
 
 The KDEs tab follows GDST's own shape: master data recorded once, plus events.

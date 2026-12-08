@@ -20,13 +20,13 @@ app.use('/api/kde-check', express.json({ limit: '20mb' }));
 app.use('/api/extract', express.json({ limit: '2mb' }));
 
 /* ---- background jobs: Gemini on a long scan can take minutes, so the browser polls ---- */
-type Job = { status: 'running' | 'done' | 'failed'; result?: any; error?: string; model?: string; ms?: number; usage?: any; started: number };
+type Job = { status: 'running' | 'done' | 'failed'; result?: any; error?: string; model?: string; ms?: number; usage?: any; usageBy?: any; started: number };
 const jobs = new Map<string, Job>();
-function runJob(fn: () => Promise<{ result: any; model?: string; usage?: any }>) {
+function runJob(fn: () => Promise<{ result: any; model?: string; usage?: any; usageBy?: any }>) {
   const id = randomUUID(), started = Date.now();
   const job: Job = { status: 'running', started };
   jobs.set(id, job);
-  fn().then(r => { job.status = 'done'; job.result = r.result; job.model = r.model; job.usage = r.usage; job.ms = Date.now() - started; })
+  fn().then(r => { job.status = 'done'; job.result = r.result; job.model = r.model; job.usage = r.usage; job.usageBy = r.usageBy; job.ms = Date.now() - started; })
     .catch(e => { job.status = 'failed'; job.error = friendlyError(e); job.ms = Date.now() - started; console.error('[job]', e?.message ?? e); });
   return id;
 }
@@ -75,7 +75,7 @@ app.post('/api/extract', (req, res) => {
   const s = store.get(partId);
   if (!s) return res.status(404).json({ error: 'gone' });
   if (!aiStatus().ready) return res.status(400).json({ error: 'No Gemini API key. Add GEMINI_API_KEY in AI Studio Secrets.' });
-  const jobId = runJob(async () => { const r = await extractPart(s.part, s.bytes, hints, { forceMain: !!full }); return { result: r.extraction, model: r.model + (r.tier === 'lite' ? ' (lite)' : ''), usage: r.usage }; });
+  const jobId = runJob(async () => { const r = await extractPart(s.part, s.bytes, hints, { forceMain: !!full }); return { result: r.extraction, model: r.model + (r.tier === 'lite' ? ' (lite)' : ''), usage: r.usage, usageBy: r.usageBy }; });
   res.json({ jobId });
 });
 
@@ -96,7 +96,7 @@ app.post('/api/kde-check', (req, res) => {
 app.get('/api/job/:id', (req, res) => {
   const j = jobs.get(req.params.id);
   if (!j) return res.status(404).json({ error: 'gone' });
-  res.json({ status: j.status, result: j.result, error: j.error, model: j.model, usage: j.usage, ms: j.ms ?? Date.now() - j.started });
+  res.json({ status: j.status, result: j.result, error: j.error, model: j.model, usage: j.usage, usageBy: j.usageBy, ms: j.ms ?? Date.now() - j.started });
 });
 
 async function start() {

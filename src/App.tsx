@@ -74,7 +74,14 @@ export default function App() {
           const r = await extractOne(part, hintsFor(c, profilesRef.current), ctrl.signal, !!d.full);
           const prev = c.docs.find(x => x.id === d.id)?.usage;
           const usage = r.usage ? (prev ? { input: prev.input + r.usage.input, cached: prev.cached + r.usage.cached, output: prev.output + r.usage.output, thinking: prev.thinking + r.usage.thinking, calls: prev.calls + r.usage.calls } : r.usage) : prev;
-          patchDoc(cid, d.id, { status: 'done', extraction: r.extraction, model: r.model, ms: r.ms, usage, full: false });
+          // usage per model (a re-read may use another model), so cost is priced exactly
+          const prevBy = c.docs.find(x => x.id === d.id)?.usageBy ?? {};
+          const usageBy = { ...prevBy };
+          for (const [mdl, u] of Object.entries((r.usageBy ?? (r.usage ? { [r.model ?? 'unknown']: r.usage } : {})) as Record<string, any>)) {
+            const k = mdl.replace(/ \(lite\)$/, ''), p = usageBy[k];
+            usageBy[k] = p ? { input: p.input + u.input, cached: p.cached + u.cached, output: p.output + u.output, thinking: p.thinking + u.thinking, calls: p.calls + u.calls } : u;
+          }
+          patchDoc(cid, d.id, { status: 'done', extraction: r.extraction, model: r.model, ms: r.ms, usage, usageBy, full: false });
           casesRef.current = casesRef.current.map(cc => (cc.id === cid ? { ...cc, docs: cc.docs.map(x => (x.id === d.id ? { ...x, status: 'done', extraction: r.extraction } : x)) } : cc));
           // the lot is often only known once the request email has been read
           const cur = casesRef.current.find(x => x.id === cid)!;
@@ -139,7 +146,7 @@ export default function App() {
     }
     const c: CaseMeta = {
       id, name: inp.name || 'New trace', autoName: !inp.name, created: new Date().toISOString(),
-      lot: inp.lot.trim(), aliases: inp.aliases, bbe: inp.bbe || undefined, direction: inp.direction, requestedAt: inp.requestedAt || undefined,
+      lot: inp.lot.trim(), aliases: inp.aliases, bbe: inp.bbe || undefined, direction: inp.direction, standard: inp.standard === 'auto' ? undefined : inp.standard, requestedAt: inp.requestedAt || undefined,
       completedBy: settings.name || undefined, parts, docs: docsFor(parts), status: 'processing',
     };
     setCases(cs => [c, ...cs]);

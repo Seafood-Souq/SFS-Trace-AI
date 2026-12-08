@@ -97,7 +97,7 @@ export function KdesTab({ m, t, c, std, update, openDoc, showToast, initial }: {
       <div className="card pad">
         <div className="spread"><h3 style={{ margin: 0 }}>Events</h3>
           <select className="addsel" value="" onChange={e => e.target.value && setAdd({ cte: e.target.value })}><option value="">+ Add an event</option>{std.ctes.map(k => <option key={k} value={k}>{k}</option>)}</select></div>
-        <div className="small muted" style={{ margin: '4px 0 8px' }}>Only the KDEs that belong to each event; product, vessel and company data is above. Click an event for its details.</div>
+        <div className="small muted" style={{ margin: '4px 0 8px' }}>Only the KDEs that belong to each event; {std.id === 'fsma' ? 'product data is' : 'product, vessel and company data is'} above. Click an event for its details.</div>
         {g.lines.map(l => {
           const isOpen = open === l.ev.id;
           return (
@@ -239,7 +239,7 @@ function AddEvent({ cte, stage, c, std, onClose, onSave }: { cte: string; stage?
       <button className="btn ghost sm" onClick={onClose}>Cancel</button>
       <button className="btn sm" disabled={!linkable || !(e.date ?? '').trim()} onClick={() => onSave(st, e)}>Add event</button>
     </>}>
-      <div className="note">For an event no document covers. Give the date and the lot or a container / order number that appears in the documents, so it links into the trace. Product, vessel and company data is entered on the KDEs page, not here.</div>
+      <div className="note">For an event no document covers. Give the date and the lot or a container / order number that appears in the documents, so it links into the trace.{std.id !== 'fsma' ? ' Product, vessel and company data is entered on the KDEs page, not here.' : ''}</div>
       {stages.length > 1 && <div className="field"><label>Step</label><select value={st} onChange={x => setSt(x.target.value as Stage)}>{stages.map(s => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}</select></div>}
       <div className="form">{cols.map(col => <div className="field" key={col.key}><label>{col.label}{std.req(cte).has(col.key) ? ' *' : ''}</label><input value={e[col.key] ?? ''} onChange={x => setE(p => ({ ...p, [col.key]: x.target.value }))} placeholder={col.hint?.replace(/^e\.g\. /, '')} /></div>)}</div>
       <div className="small" style={{ fontWeight: 700, marginTop: 4 }}>Linking keys</div>
@@ -265,7 +265,7 @@ function SupplierRequests({ g, c, t, onClose, showToast }: { g: GdstView; c: Cas
     <Modal wide title="Request missing data" onClose={onClose} footer={<button className="btn ghost sm" onClick={onClose}>Close</button>}>
       {!parties.length ? <p className="sub">Nothing to request: every required KDE is found or confirmed.</p> : <>
         <div className="chips" style={{ marginBottom: 10 }}>{parties.map(p => <button key={p} className={'tag click ' + (sel === p ? 'dark' : '')} onClick={() => setSel(p)}>{p} · {g.asks.get(p)!.length}</button>)}</div>
-        <div className="small muted" style={{ marginBottom: 6 }}>Each item is asked once. Vessel and company data you enter is reused in later traces. Replies can be uploaded to the trace and are read like any document.</div>
+        <div className="small muted" style={{ marginBottom: 6 }}>Each item is asked once.{g.std.id !== 'fsma' ? ' Vessel and company data you enter is reused in later traces.' : ''} Replies can be uploaded to the trace and are read like any document.</div>
         <textarea className="mailtext" value={text(sel)} readOnly rows={16} />
         <div className="row" style={{ marginTop: 8, gap: 8 }}>
           <button className="btn sm" onClick={() => { copyText(`${subject}\n\n${text(sel)}`); showToast('Copied'); }}>Copy</button>

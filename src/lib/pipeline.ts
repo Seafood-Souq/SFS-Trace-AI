@@ -49,7 +49,7 @@ export function docsFor(parts: Part[], existing: Part[] = []): Doc[] {
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-async function poll(jobId: string, signal?: AbortSignal): Promise<{ result: any; model?: string; ms?: number; usage?: any }> {
+async function poll(jobId: string, signal?: AbortSignal): Promise<{ result: any; model?: string; ms?: number; usage?: any; usageBy?: any }> {
   for (;;) {
     if (signal?.aborted) throw new Error('Stopped');
     await sleep(1500);
@@ -71,13 +71,13 @@ async function ensureOnServer(p: Part) {
   if (!rr.ok) throw new Error('Could not restore the file on the server.');
 }
 
-export async function extractOne(p: Part, hints: string, signal?: AbortSignal, full = false): Promise<{ extraction: Extraction; model?: string; ms?: number; usage?: any }> {
+export async function extractOne(p: Part, hints: string, signal?: AbortSignal, full = false): Promise<{ extraction: Extraction; model?: string; ms?: number; usage?: any; usageBy?: Record<string, any> }> {
   await ensureOnServer(p);
   const r = await apiFetch('/api/extract', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ partId: p.id, hints, full }) });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error ?? 'Could not start reading');
   const done = await poll(j.jobId, signal);
-  return { extraction: done.result, model: done.model, ms: done.ms, usage: done.usage };
+  return { extraction: done.result, model: done.model, ms: done.ms, usage: done.usage, usageBy: done.usageBy };
 }
 
 export async function runReview(payload: any): Promise<AiReview> {
@@ -111,6 +111,8 @@ export function hintsFor(c: CaseMeta, profiles: Profile[]): string {
   for (const d of c.docs) for (const r of d.extraction?.refs ?? []) if (r.kind === 'container') conts.add(r.value);
   if (lots.size) lines.push(`Lot codes already seen: ${[...lots].slice(0, 15).join(', ')}.`);
   if (conts.size) lines.push(`Containers already seen: ${[...conts].slice(0, 10).join(', ')}.`);
+  if (c.standard === 'fsma') lines.push('Commodity: not seafood. There are no fishing vessels, catch areas or landings; record raw materials, ingredient lots and suppliers instead.');
+  else if (c.standard === 'gdst_wild' || c.standard === 'gdst_farm') lines.push(`Commodity: ${c.standard === 'gdst_farm' ? 'farmed' : 'wild-caught'} seafood. Record species, ${c.standard === 'gdst_farm' ? 'farm, licence' : 'vessels, catch area, gear'} and certificates where documents state them.`);
   for (const p of profiles.filter(p => p.lotNotes || p.userNotes).slice(0, 12)) lines.push(`Supplier profile "${p.party}": ${[p.lotNotes, p.userNotes].filter(Boolean).join(' ')}${p.lotExamples.length ? ` Example codes: ${p.lotExamples.slice(0, 4).join(', ')}.` : ''}`);
   return lines.join('\n').slice(0, 1500);
 }

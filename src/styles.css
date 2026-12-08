@@ -329,3 +329,5 @@ table.mini td b{white-space:nowrap}
 .loginbox button{margin-top:16px;width:100%;padding:10px;border:0;border-radius:8px;background:#1E9BD7;color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 .loginbox button:disabled{opacity:.7;cursor:default}
 .loginbox .err{color:#B42318;font-size:13px;margin-top:12px}
+.commsel{border:1px solid var(--line);border-radius:999px;padding:1px 8px;font:inherit;font-size:12px;background:#fff;color:inherit;cursor:pointer}
+.costcard .bignum2{font-size:20px;font-weight:800}
