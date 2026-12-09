@@ -9,6 +9,7 @@ import { buildModel, runTrace, cleanAliases, USER_DOC, type Model, type Trace, t
 import { runChecks } from '../lib/checks';
 import { kdeRows, kdeCsv, missingOf, type KdeRow } from '../lib/kde';
 import { stdFor } from '../lib/standards';
+import { proposeSplit, type SplitGroup } from '../lib/split';
 import { caseCost, docCost, fmtUsd, usageCsv, PRICES_AS_OF } from '../lib/cost';
 import { buildEvents, eventsCsv } from '../lib/kevents';
 import { buildReport, exportDocx, download, reviewPayload } from '../lib/report';
@@ -28,10 +29,11 @@ type Tab = 'overview' | 'trace' | 'timeline' | 'docs' | 'data' | 'checks' | 'rep
 
 interface Props {
   c: CaseMeta; update: (fn: (c: CaseMeta) => CaseMeta) => void; running: boolean;
-  onRetry: (ids?: string[], full?: boolean) => void; onSkip: (ids: string[]) => void; onStop: () => void; onAddFiles: (f: PickedFile[]) => void; onReview: () => void; onDelete: () => void;
+  onRetry: (ids?: string[], full?: boolean) => void; onSkip: (ids: string[]) => void; onStop: () => void; onAddFiles: (f: PickedFile[]) => void; onReview: () => void; onDelete: () => void; onSplit: (g: SplitGroup[], keepLoose: boolean) => void;
 }
 
-export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFiles, onReview, onDelete }: Props) {
+export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFiles, onReview, onDelete, onSplit }: Props) {
+  const [splitOpen, setSplitOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('overview');
   const [docSel, setDocSel] = useState<string | null>(null);
   const [ask, setAsk] = useState<{ to: string; question: string } | null>(null);
@@ -50,6 +52,7 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
   const m = useMemo(() => buildModel(c), [c.docs, c.parts, c.kdeEdits, c.userEvents, c.completedBy]);
   const t = useMemo(() => (c.lot ? runTrace(m, c.lot, [...c.aliases, ...cleanAliases(m, c.aiReview?.lot_aliases ?? [])]) : null), [m, c.lot, c.aliases, c.aiReview?.lot_aliases]);
   const std = useMemo(() => stdFor(c, m, t ?? undefined), [m, t, c.standard]);
+  const splitGroups = useMemo(() => (c.splitDismissed || c.status === 'processing' ? null : proposeSplit(c, m)), [m, c.splitDismissed, c.status]);
   const findings = useMemo(() => (t ? runChecks(c, m, t) : []), [m, t, c.docs]);
   const aiFindings: Finding[] = useMemo(() => aiFindingsFor(c.aiReview, findings, m).list, [c.aiReview, findings, m]);
   const allF = [...findings, ...aiFindings];
@@ -135,6 +138,15 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
       {!running && counts.failed > 0 && <div className="note amber" style={{ marginTop: 12 }}><b>{counts.failed} document{counts.failed > 1 ? 's' : ''} could not be read.</b> <button className="link" onClick={() => onRetry()}>Retry</button> or open Documents to see why.</div>}
       {!running && !c.blocked && counts.queued > 0 && c.status === 'ready' && <div className="note" style={{ marginTop: 12 }}>Reading is paused. <button className="link" onClick={() => onRetry([])}>Resume</button></div>}
 
+      {splitGroups && !c.splitDismissed && c.status !== 'processing' && (
+        <div className="splitbanner">
+          <div className="grow"><b>These documents look like {splitGroups.filter(g => g.key !== 'loose').length} separate traces.</b> <span className="muted">{splitGroups.filter(g => g.key !== 'loose').slice(0, 4).map(g => g.label).join(' · ')}</span>
+            <div className="small muted">They share no lot, container, order or bill of lading. Split them so each trace follows one product; every reading is kept.</div></div>
+          <button className="btn sm" onClick={() => setSplitOpen(true)}>Review and split</button>
+          <button className="btn ghost sm" onClick={() => update(x => ({ ...x, splitDismissed: true }))}>Keep as one trace</button>
+        </div>
+      )}
+      {splitOpen && splitGroups && <SplitModal c={c} groups={splitGroups} onClose={() => setSplitOpen(false)} onSplit={(g, k) => { setSplitOpen(false); onSplit(g, k); }} />}
       <div className="tabs">
         {([['overview', 'Overview'], ['trace', 'Trace'], ['timeline', 'Timeline'], ['docs', 'Documents', counts.total], ['data', 'KDEs'], ['checks', 'Checks', crit + maj], ['report', 'Report']] as [Tab, string, number?][]).map(([k, l, n]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{n !== undefined && n > 0 && <span className={'count' + (k === 'checks' ? (crit ? ' red' : ' amber') : '')}>{n}</span>}</button>
@@ -696,5 +708,31 @@ function CostCard({ c }: { c: CaseMeta }) {
       <div className="small muted" style={{ marginTop: 6 }}>Gemini paid list prices ({PRICES_AS_OF}), from the token counts Google returned. Your Google Cloud bill is the final word.</div>
       <button className="link small" style={{ marginTop: 4 }} onClick={() => download(`${alnum(c.name)}_AI_usage.csv`, '\ufeff' + usageCsv(c), 'text/csv')}>Download usage per document (.csv)</button>
     </div>
+  );
+}
+
+/** Review the traces found in a mixed upload before splitting it. */
+function SplitModal({ c, groups, onClose, onSplit }: { c: CaseMeta; groups: SplitGroup[]; onClose: () => void; onSplit: (g: SplitGroup[], keepLoose: boolean) => void }) {
+  const [gs, setGs] = useState(groups.map(g => ({ ...g })));
+  const [keepLoose, setKeepLoose] = useState(false);
+  const docName = (id: string) => { const d = c.docs.find(x => x.id === id); return d?.extraction?.title ?? d?.name ?? id; };
+  const main = gs.filter(g => g.key !== 'loose'), loose = gs.find(g => g.key === 'loose');
+  return (
+    <Modal wide title={`Split into ${main.length + (keepLoose && loose ? 1 : 0)} traces`} onClose={onClose} footer={<>
+      <button className="btn ghost sm" onClick={onClose}>Cancel</button>
+      <button className="btn sm" onClick={() => onSplit(gs, keepLoose)}>Split into {main.length + (keepLoose && loose ? 1 : 0)} traces</button>
+    </>}>
+      <div className="note">Each group becomes its own trace with its documents and their readings, so no reading is paid for twice. The lot to trace is taken from the trace request or the documents; correct it here if needed. The AI review then runs for each new trace.</div>
+      {main.map((g, i) => (
+        <div key={g.key} className="splitgrp">
+          <div className="spread"><b>{g.product ?? g.folder ?? `Group ${i + 1}`}</b><span className="muted small">{g.docIds.length} documents{g.requests ? ` · ${g.requests} trace request${g.requests > 1 ? 's' : ''}` : ''}{g.folder ? ` · folder ${g.folder}` : ''}</span></div>
+          <div className="row" style={{ gap: 8, marginTop: 6 }}><label className="small muted" style={{ fontWeight: 700 }}>LOT</label>
+            <input value={g.lot ?? ''} placeholder="lot code (or leave empty to pick after)" onChange={e => setGs(x => x.map(y => (y.key === g.key ? { ...y, lot: e.target.value, label: [y.product, e.target.value && 'lot ' + e.target.value].filter(Boolean).join(' – ') || y.label } : y)))} style={{ flex: 1 }} /></div>
+          <div className="small muted" style={{ marginTop: 6 }}>{g.docIds.slice(0, 6).map(docName).join(' · ')}{g.docIds.length > 6 ? ` · +${g.docIds.length - 6} more` : ''}</div>
+        </div>
+      ))}
+      {loose && <label className="row small" style={{ gap: 8, marginTop: 10, cursor: 'pointer' }}><input type="checkbox" checked={keepLoose} onChange={e => setKeepLoose(e.target.checked)} />
+        Also keep the {loose.docIds.length} documents not linked to any group as a separate trace <span className="muted">({loose.docIds.slice(0, 3).map(docName).join(', ')}{loose.docIds.length > 3 ? '…' : ''})</span></label>}
+    </Modal>
   );
 }

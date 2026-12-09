@@ -69,6 +69,21 @@ Production: `npm run build && npm start`.
 - `src/views/*`: the screens. Traces, profiles and file copies are kept in the browser (localStorage + IndexedDB).
 
 ## Testing without a key
+## Several traces in one upload
+
+You can drop several trace exercises at once (for example a zip with one folder per case). After reading, SFS Trace checks whether the documents form separate groups. If they do, it skips the AI review and shows **"These documents look like N separate traces"** with **Review and split**. How documents are grouped:
+
+1. An email and its attachments stay together.
+2. Documents that share a strong identifier (lot, container, bill of lading, PO/SO, delivery note, GRN, SSCC, catch certificate, invoice, packing list) go together. Identifiers printed on most documents are ignored.
+3. Spreadsheets and trace workbooks can cover many products. They join the group they share most identifiers with, so one stock sheet cannot glue two cases together.
+4. A document with no identifier goes with its folder's group. Without folders, it goes with the group whose companies it names.
+5. Groups tracing the same lot written differently (LQ166 / LQ166-19:36I0364L) are merged.
+6. A folder whose documents could not be read or linked becomes a group of its own.
+
+The review screen shows each group with its product, lot (editable), document count and trace requests. Documents linked to no group can be kept as their own trace or left out. Splitting keeps every reading, so documents are not read or paid for twice. Each new trace then gets its own AI review. "Keep as one trace" hides the suggestion. A normal single-case upload is never split. Duplicate copies (a re-sent zip) and empty 0-byte files are left out.
+
+`node test/split.cjs <folder with several cases> <screenshots>` tests this end to end in mock mode.
+
 ## Seafood or other food
 
 Every trace is either **seafood** or **other food**. Choose it on the New trace screen or change it in the trace header; by default it is detected from the documents (species, catch certificates, landing records, vessels, fish or shellfish products).

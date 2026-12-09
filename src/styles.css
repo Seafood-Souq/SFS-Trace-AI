@@ -331,3 +331,6 @@ table.mini td b{white-space:nowrap}
 .loginbox .err{color:#B42318;font-size:13px;margin-top:12px}
 .commsel{border:1px solid var(--line);border-radius:999px;padding:1px 8px;font:inherit;font-size:12px;background:#fff;color:inherit;cursor:pointer}
 .costcard .bignum2{font-size:20px;font-weight:800}
+.splitbanner{display:flex;gap:12px;align-items:center;background:#FFF8E6;border:1px solid var(--amber-border);border-radius:12px;padding:12px 16px;margin:0 0 14px}
+.splitgrp{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px}
+.splitgrp input{border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit;font-size:13px}

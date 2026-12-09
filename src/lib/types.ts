@@ -314,6 +314,8 @@ export interface CaseMeta {
   userEvents?: UserEvent[];
   kdeDecisions?: Record<string, { value: string; unit?: string; by?: string; at: string }>;   // event|line|key -> value a person confirmed or chose
   kdeAi?: import('./kevents').AiKdeReview;                         // AI check of the KDE events
+  splitFrom?: string;          // name of the upload this trace was split from
+  splitDismissed?: boolean;    // the person chose to keep the documents as one trace
   standard?: 'auto' | 'fsma' | 'gdst_wild' | 'gdst_farm';   // KDE standard; auto = by commodity
   blocked?: string;            // reading paused: daily quota or credits ran out
   readStarted?: string;

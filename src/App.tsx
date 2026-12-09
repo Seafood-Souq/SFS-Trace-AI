@@ -3,6 +3,7 @@ import type { CaseMeta, Doc, Part, Profile } from './lib/types';
 import { loadCases, saveCases, loadProfiles, saveProfiles, loadSettings, saveSettings, deleteFiles, clearAll } from './lib/store';
 import { Modal } from './components/ui';
 import { apiFetch, clearToken } from './lib/auth';
+import { proposeSplit, splitCase, type SplitGroup } from './lib/split';
 import { checkKdes, docsFor, extractOne, guessLot, health, hintsFor, readOrder, runReview, updateProfiles, uploadFile } from './lib/pipeline';
 import { buildModel, runTrace } from './lib/engine';
 import { runChecks } from './lib/checks';
@@ -124,6 +125,12 @@ export default function App() {
     });
     setProfiles(p => updateProfiles(p, casesRef.current.find(x => x.id === cid)!));
     c = casesRef.current.find(x => x.id === cid)!;
+    // several trace exercises in one upload: offer to split before spending on the AI review
+    const parts = !c.splitDismissed ? proposeSplit(c) : null;
+    if (parts && parts.filter(p => p.key !== 'loose').length >= 2) {
+      update(cid, x => ({ ...x, name: x.autoName ? `Mixed upload: ${parts.filter(p => p.key !== 'loose').length} traces found` : x.name }));
+      return;
+    }
     if ((c.lot || g.lot) && c.docs.some(d => d.status === 'done')) setTimeout(() => review(cid), 400);
   }, [update, patchDoc, review]);
 
@@ -176,10 +183,23 @@ export default function App() {
     setTimeout(() => process(cid), 50);
   }, [update, process]);
 
+  /** Split a mixed upload into one trace per group; every reading is kept, so no new AI cost for reading. */
+  const split = useCallback((cid: string, groups: SplitGroup[], keepLoose: boolean) => {
+    const c = casesRef.current.find(x => x.id === cid);
+    if (!c) return;
+    const made = splitCase(c, groups, keepLoose).map(n => ({ ...n, completedBy: c.completedBy }));
+    setCases(cs => [...made, ...cs.filter(x => x.id !== cid)]);
+    casesRef.current = [...made, ...casesRef.current.filter(x => x.id !== cid)];
+    setView({ name: 'home' });
+    made.forEach((n, i) => { if (n.lot && n.docs.some(d => d.status === 'done')) setTimeout(() => review(n.id), 600 + i * 1500); if (n.docs.some(d => d.status === 'queued')) setTimeout(() => process(n.id), 300); });
+  }, [review, process]);
+
   const remove = useCallback((cid: string) => {
     const c = casesRef.current.find(x => x.id === cid);
     running.current.get(cid)?.abort();
-    if (c) deleteFiles(c.parts.map(p => p.id));
+    // files can be shared with traces split from the same upload: only delete those no other trace uses
+    const used = new Set(casesRef.current.filter(x => x.id !== cid).flatMap(x => x.parts.map(p => p.id)));
+    if (c) deleteFiles(c.parts.map(p => p.id).filter(id => !used.has(id)));
     setCases(cs => cs.filter(x => x.id !== cid)); setView({ name: 'home' });
   }, []);
 
@@ -225,7 +245,7 @@ export default function App() {
       {view.name === 'profiles' && <Profiles profiles={profiles} setProfiles={setProfiles} />}
       {view.name === 'case' && cur && (
         <CaseView key={cur.id} c={cur} update={fn => update(cur.id, fn)} onRetry={(ids, full) => retry(cur.id, ids, full)} onSkip={ids => skip(cur.id, ids)} onStop={() => stop(cur.id)}
-          onAddFiles={f => addFiles(cur.id, f)} onReview={() => review(cur.id)} onDelete={() => remove(cur.id)} running={running.current.has(cur.id)} />
+          onAddFiles={f => addFiles(cur.id, f)} onReview={() => review(cur.id)} onDelete={() => remove(cur.id)} onSplit={(g, k) => split(cur.id, g, k)} running={running.current.has(cur.id)} />
       )}
       {view.name === 'case' && !cur && <div className="page"><p className="sub">This trace no longer exists.</p></div>}
       {resetOpen && (
