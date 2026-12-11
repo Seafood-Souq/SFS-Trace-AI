@@ -248,6 +248,8 @@ export interface Doc {
   partKind: PartKind;
   parentId?: string;
   path?: string;
+  internal?: boolean;          // from a "Do not send" folder: read for the trace, never shared
+  sameAs?: string;             // the same document in another format (read once)
   status: 'queued' | 'reading' | 'done' | 'failed' | 'empty' | 'skipped' | 'unsupported';
   error?: string;
   note?: string;
@@ -285,6 +287,11 @@ export interface FindingState { status: 'answered' | 'accepted'; note?: string; 
 
 export interface Profile {
   party: string;
+  contact?: string;            // email for requests
+  country?: string;
+  formatOk?: boolean;          // the person confirmed (true) or rejected (false) the lot code format
+  notMerge?: string[];         // companies the person said are different
+  firstTrace?: { name: string; at: string };
   roles: string[];
   docTypes: string[];
   lotExamples: string[];
@@ -320,7 +327,31 @@ export interface CaseMeta {
   blocked?: string;            // reading paused: daily quota or credits ran out
   readStarted?: string;
   readFinished?: string;
-  status: 'processing' | 'ready';
+  status: 'filed' | 'processing' | 'ready';   // filed = uploaded, waiting for Run trace (no AI yet)
+  shipment?: string;           // shipment name given at upload (or the folder / file name)
+  uploadedAt?: string;
+  tracedBefore?: string;       // name / ID of an earlier trace with the same files
+  traceId?: string;            // e.g. WWF-0142, given when the trace is run
+  tracedAt?: string;
+  lastChange?: string;
+  closedAt?: string;           // report downloaded: trace closed
+  asks?: Record<string, Ask>;  // Resolve rows sent to a supplier (row id -> ask)
+  acceptedMissing?: Record<string, { by?: string; at: string }>;   // Resolve rows accepted as missing
+  requests?: SupplierRequest[];
+}
+
+/** A Resolve item put on a supplier's request. */
+export interface Ask { who: string; label: string; question: string; sev?: Severity; at: string; needsFile?: boolean; answer?: string; answeredAt?: string; files?: string[] }
+/** One no-login form per supplier, stored on the server (token in the link). */
+export interface SupplierRequest {
+  token?: string;              // set once created on the server
+  who: string; contact?: string; replyBy?: string; message?: string;
+  items: { id: string; question: string; sev?: Severity; needsFile?: boolean }[];
+  status: 'draft' | 'sent' | 'opened' | 'replied';
+  sentAt?: string; openedAt?: string; repliedAt?: string;
+  answers?: { id: string; text?: string; files?: { name: string; size: number; index: number }[] }[];
+  applied?: boolean;           // answers copied into Resolve and files added to the trace
+  replyName?: string; replyEmail?: string;
 }
 
 export interface AiReview {

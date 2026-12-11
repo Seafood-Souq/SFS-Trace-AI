@@ -3,8 +3,8 @@ import type { CaseMeta, Doc, Finding, Part, Stage } from '../lib/types';
 import { STAGE_LABEL, STAGE_ORDER, stageLabel } from '../lib/types';
 
 /** Whether this trace is seafood, for wording (catch / farm vs raw materials). */
-const SeaCtx = React.createContext<boolean | undefined>(undefined);
-const useLabel = () => { const sea = React.useContext(SeaCtx); return (st: Stage) => stageLabel(st, sea); };
+export const SeaCtx = React.createContext<boolean | undefined>(undefined);
+export const useLabel = () => { const sea = React.useContext(SeaCtx); return (st: Stage) => stageLabel(st, sea); };
 import { buildModel, runTrace, cleanAliases, USER_DOC, type Model, type Trace, type Shipment } from '../lib/engine';
 import { runChecks } from '../lib/checks';
 import { kdeRows, kdeCsv, missingOf, type KdeRow } from '../lib/kde';
@@ -238,7 +238,7 @@ function Chain({ t, dir, sel, onSel }: { t: Trace; dir: CaseMeta['direction']; s
 }
 
 /** Events at a step, grouped as on the KDEs tab (one per receipt / order / shipment, not per pallet line). */
-function StageEvents({ rows, recs, m, t, openDoc }: { rows: KdeRow[]; recs: string[]; m: Model; t: Trace; openDoc: (id: string) => void }) {
+export function StageEvents({ rows, recs, m, t, openDoc }: { rows: KdeRow[]; recs: string[]; m: Model; t: Trace; openDoc: (id: string) => void }) {
   const [all, setAll] = useState(false);
   const [raw, setRaw] = useState(false);
   const docName = (d: string) => m.docs.get(d)?.extraction?.title ?? m.docs.get(d)?.name ?? d;
@@ -275,7 +275,7 @@ const LEVEL_TEXT: Record<string, string> = {
   upstream: 'Raw material, landing or catch records linked to the lot through its input lots or catch certificate.',
 };
 
-function StagePanel({ st, c, m, t, openDoc, goKdes, onClose }: { st: Stage; c: CaseMeta; m: Model; t: Trace; openDoc: (id: string) => void; goKdes: (st: Stage, add: boolean) => void; onClose: () => void }) {
+export function StagePanel({ st, c, m, t, openDoc, goKdes, onClose }: { st: Stage; c: CaseMeta; m: Model; t: Trace; openDoc: (id: string) => void; goKdes: (st: Stage, add: boolean) => void; onClose: () => void }) {
   const L = useLabel();
   const s = t.stages.find(x => x.stage === st && x.recs.length);
   const ships = t.shipments.filter(x => x.stages[st]);
@@ -382,7 +382,7 @@ function Overview({ c, m, t, findings, openDoc, goChecks, goKdes, onReview }: { 
 /* Trace                                                               */
 /* ================================================================== */
 
-function TraceTab({ m, t, openDoc, c }: { m: Model; t: Trace; openDoc: (id: string) => void; c: CaseMeta }) {
+export function TraceTab({ m, t, openDoc, c }: { m: Model; t: Trace; openDoc: (id: string) => void; c: CaseMeta }) {
   const sea = React.useContext(SeaCtx);
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState('');
@@ -463,7 +463,7 @@ function ShipmentDetail({ s, m, t, openDoc }: { s: Shipment; m: Model; t: Trace;
   );
 }
 
-function RecTable({ recs, m, t, openDoc }: { recs: string[]; m: Model; t: Trace; openDoc: (id: string) => void }) {
+export function RecTable({ recs, m, t, openDoc }: { recs: string[]; m: Model; t: Trace; openDoc: (id: string) => void }) {
   const L = useLabel();
   const [all, setAll] = useState(false);
   const rows = recs.map(r => m.byId.get(r)!).filter(r => r && r.src !== 'lot')
@@ -526,7 +526,7 @@ function DocsTab({ c, m, t, sel, setSel, onRetry, onSkip, onAddFiles }: { c: Cas
   );
 }
 
-function DocDetail({ d, part, m, onRetry, onSkip, c }: { d: Doc; part?: Part; m: Model; onRetry: (ids?: string[], full?: boolean) => void; onSkip: (ids: string[]) => void; c: CaseMeta }) {
+export function DocDetail({ d, part, m, onRetry, onSkip, c }: { d: Doc; part?: Part; m: Model; onRetry: (ids?: string[], full?: boolean) => void; onSkip: (ids: string[]) => void; c: CaseMeta }) {
   const x = d.extraction;
   const recs = m.recs.filter(r => r.docId === d.id);
   const [page, setPage] = useState<number | undefined>(undefined);
@@ -586,7 +586,7 @@ function DocDetail({ d, part, m, onRetry, onSkip, c }: { d: Doc; part?: Part; m:
 }
 const isoish = (s?: string | null) => (s ? s.slice(0, 16).replace('T', ' ') : undefined);
 
-function Viewer({ d, part, page }: { d: Doc; part?: Part; page?: number }) {
+export function Viewer({ d, part, page }: { d: Doc; part?: Part; page?: number }) {
   const [url, setUrl] = useState<string | null>(null);
   const [pdf, setPdf] = useState<Blob | null>(null);
   const [missing, setMissing] = useState(false);
@@ -630,7 +630,7 @@ function Viewer({ d, part, page }: { d: Doc; part?: Part; page?: number }) {
 /* Checks                                                              */
 /* ================================================================== */
 
-function AskModal({ ask, lot, onClose, showToast }: { ask: { to: string; question: string }; lot: string; onClose: () => void; showToast: (s: string) => void }) {
+export function AskModal({ ask, lot, onClose, showToast }: { ask: { to: string; question: string }; lot: string; onClose: () => void; showToast: (s: string) => void }) {
   const [to, setTo] = useState(ask.to); const [q, setQ] = useState(ask.question);
   const text = `Hello,\n\nWe are completing a traceability check on lot ${lot}. Please could you confirm the following:\n\n${q}\n\nThank you.`;
   return (
@@ -693,7 +693,7 @@ function ReportTab({ c, m, t, findings, update, showToast }: { c: CaseMeta; m: M
 }
 
 /** What Gemini cost for this trace, at Google's list prices, from the token counts recorded on every call. */
-function CostCard({ c }: { c: CaseMeta }) {
+export function CostCard({ c }: { c: CaseMeta }) {
   const k = caseCost(c);
   if (!k.calls) return null;
   return (
@@ -712,7 +712,7 @@ function CostCard({ c }: { c: CaseMeta }) {
 }
 
 /** Review the traces found in a mixed upload before splitting it. */
-function SplitModal({ c, groups, onClose, onSplit }: { c: CaseMeta; groups: SplitGroup[]; onClose: () => void; onSplit: (g: SplitGroup[], keepLoose: boolean) => void }) {
+export function SplitModal({ c, groups, onClose, onSplit }: { c: CaseMeta; groups: SplitGroup[]; onClose: () => void; onSplit: (g: SplitGroup[], keepLoose: boolean) => void }) {
   const [gs, setGs] = useState(groups.map(g => ({ ...g })));
   const [keepLoose, setKeepLoose] = useState(false);
   const docName = (id: string) => { const d = c.docs.find(x => x.id === id); return d?.extraction?.title ?? d?.name ?? id; };

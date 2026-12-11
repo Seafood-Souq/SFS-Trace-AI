@@ -14,9 +14,11 @@ const walk = d => fs.readdirSync(d).flatMap(f => { const p = path.join(d, f); re
   const input = await page.$('input[type=file]');
   await input.uploadFile(...walk(folder).filter(f => !f.endsWith('.zip')));
   await page.waitForFunction(() => /\d+ files? ·/.test(document.body.innerText));
-  const [btn] = await page.$$('xpath/.//button[contains(., "Read and trace")]'); await btn.click();
-  await page.waitForFunction(() => document.querySelector('.tabs'), { timeout: 120000 });
-  await page.waitForFunction(() => !document.body.innerText.includes('Reading documents with Gemini'), { timeout: 600000 });
+  const [btn] = await page.$$('xpath/.//button[contains(., "Upload and file")]'); await btn.click();
+  await page.waitForFunction(() => document.body.innerText.includes('Run trace now'), { timeout: 300000 });
+  const [run] = await page.$$('xpath/.//button[contains(., "Run trace now")]'); await run.click();
+  await page.waitForFunction(() => document.body.innerText.includes('See summary'), { timeout: 600000 });
+  const [see] = await page.$$('xpath/.//a[contains(., "See summary")]'); await see.click(); await new Promise(r => setTimeout(r, 1500));
   await page.waitForSelector('.splitbanner', { timeout: 30000 }).catch(() => {});
   console.log('banner:', await page.$eval('.splitbanner', e => e.innerText.split('\n')[0]).catch(() => 'NONE'));
   console.log('title:', await page.$eval('h1, .h1', e => e.innerText).catch(() => ''));

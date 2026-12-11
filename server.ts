@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { ingest, store } from './server/ingest';
 import { aiStatus, extractPart, friendlyError, kdeCheck, review, usageTotals } from './server/gemini';
 import { limiterStatus } from './server/limiter';
+import { installPublicRequests, installRequests, resetRequests } from './server/requests';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 3000);
@@ -14,7 +15,9 @@ const PROD = process.env.NODE_ENV === 'production';
 
 const app = express();
 app.set('trust proxy', true);
-installAuth(app);   // team password (SFS_PASSWORD) before every route
+installPublicRequests(app);   // supplier form: no login, the link's token is the key
+installAuth(app);   // team password (SFS_PASSWORD) before every other route
+installRequests(app);
 app.use('/api/review', express.json({ limit: '20mb' }));
 app.use('/api/kde-check', express.json({ limit: '20mb' }));
 app.use('/api/extract', express.json({ limit: '2mb' }));
@@ -58,7 +61,7 @@ app.post('/api/restore', express.raw({ type: () => true, limit: '300mb' }), asyn
 // Demo reset: forget every uploaded file and job held in server memory.
 app.post('/api/reset', (_req, res) => {
   const files = store.size;
-  store.clear(); jobs.clear();
+  store.clear(); jobs.clear(); resetRequests();
   res.json({ ok: true, files });
 });
 

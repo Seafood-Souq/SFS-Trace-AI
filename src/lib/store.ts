@@ -18,8 +18,9 @@ export function saveCases(cs: CaseMeta[]) {
 }
 export const loadProfiles = (): Profile[] => safe(() => JSON.parse(localStorage.getItem(PROFILES) ?? '[]'), []);
 export const saveProfiles = (p: Profile[]) => safe(() => localStorage.setItem(PROFILES, JSON.stringify(p)), undefined);
-export const loadSettings = (): { name: string } => safe(() => JSON.parse(localStorage.getItem(SETTINGS) ?? '{"name":""}'), { name: '' });
-export const saveSettings = (s: { name: string }) => safe(() => localStorage.setItem(SETTINGS, JSON.stringify(s)), undefined);
+export interface Settings { name: string; email?: string; company?: string; idPrefix?: string; nextId?: number; defaultStandard?: CaseMeta['standard'] }
+export const loadSettings = (): Settings => safe(() => ({ name: '', ...JSON.parse(localStorage.getItem(SETTINGS) ?? '{}') }), { name: '' });
+export const saveSettings = (s: Settings) => safe(() => localStorage.setItem(SETTINGS, JSON.stringify(s)), undefined);
 
 let dbp: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {

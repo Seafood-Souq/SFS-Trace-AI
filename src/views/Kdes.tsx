@@ -14,8 +14,8 @@ import { download } from '../lib/report';
 import { alnum, fmtDate } from '../lib/normalize';
 import { Modal, copyText } from '../components/ui';
 
-type Target = { title: string; sub?: string; v: KVal; save: (value: string, unit?: string) => void };
-type Act = { openDoc: (id: string) => void; docName: (id?: string) => string; edit: (t: Target) => void; decideEv: (ev: KEvent, line: string, key: string, value: string, unit?: string) => void; undoEv: (ev: KEvent, line: string, key: string) => void };
+export type Target = { title: string; sub?: string; v: KVal; save: (value: string, unit?: string) => void };
+export type Act = { openDoc: (id: string) => void; docName: (id?: string) => string; edit: (t: Target) => void; decideEv: (ev: KEvent, line: string, key: string, value: string, unit?: string) => void; undoEv: (ev: KEvent, line: string, key: string) => void };
 
 export function KdesTab({ m, t, c, std, update, openDoc, showToast, initial }: { m: Model; t: Trace; c: CaseMeta; std: Std; update: (fn: (c: CaseMeta) => CaseMeta) => void; openDoc: (id: string) => void; showToast: (s: string) => void; initial?: { stage: Stage; add: boolean } }) {
   const [master, setMaster] = useState(loadMaster);
@@ -128,10 +128,10 @@ export function KdesTab({ m, t, c, std, update, openDoc, showToast, initial }: {
   );
 }
 
-const STD_NAME: Record<StdChoice, string> = { auto: 'Standard: automatic', gdst_wild: 'GDST 1.2, wild-caught seafood', gdst_farm: 'GDST 1.2, farmed seafood', fsma: 'FSMA 204, general food' };
-const SHORT: Record<string, string> = { 'x:vesselReg': 'Registration', 'x:vesselId': 'IMO / UVI', 'x:vesselFlag': 'Flag', 'x:fishingAuth': 'Authorization', 'x:vms': 'Tracking (VMS)', 'x:coords': 'Catch coordinates', 'x:vesselLink': 'Registry link' };
+export const STD_NAME: Record<StdChoice, string> = { auto: 'Standard: automatic', gdst_wild: 'GDST 1.2, wild-caught seafood', gdst_farm: 'GDST 1.2, farmed seafood', fsma: 'FSMA 204, general food' };
+export const SHORT: Record<string, string> = { 'x:vesselReg': 'Registration', 'x:vesselId': 'IMO / UVI', 'x:vesselFlag': 'Flag', 'x:fishingAuth': 'Authorization', 'x:vms': 'Tracking (VMS)', 'x:coords': 'Catch coordinates', 'x:vesselLink': 'Registry link' };
 
-function Menu({ items }: { items: { label: string; on: () => void }[] }) {
+export function Menu({ items }: { items: { label: string; on: () => void }[] }) {
   const [o, setO] = useState(false);
   return <div style={{ position: 'relative' }}>
     <button className="btn ghost sm" onClick={() => setO(!o)} aria-label="More options">⋯</button>
@@ -140,9 +140,9 @@ function Menu({ items }: { items: { label: string; on: () => void }[] }) {
 }
 
 const ICON: Record<string, string> = { ok: '✓', user: '✓', doubt: '?', missing: '–', na: '' };
-function fmtVal(v: KVal) { if (!v.value) return ''; const s = v.key === 'date' ? fmtDate(v.value) : v.value; return v.unit ? `${s} ${v.unit}` : s; }
+export function fmtVal(v: KVal) { if (!v.value) return ''; const s = v.key === 'date' ? fmtDate(v.value) : v.value; return v.unit ? `${s} ${v.unit}` : s; }
 
-function FactRow({ f, docName, openDoc, confirm, edit, undo }: { f: Fact; docName: (id?: string) => string; openDoc: (id: string) => void; confirm: (v: string, u?: string) => void; edit: () => void; undo: () => void }) {
+export function FactRow({ f, docName, openDoc, confirm, edit, undo }: { f: Fact; docName: (id?: string) => string; openDoc: (id: string) => void; confirm: (v: string, u?: string) => void; edit: () => void; undo: () => void }) {
   const v = f.v;
   return (
     <div className={'frow ' + v.status}>
@@ -164,13 +164,13 @@ function FactRow({ f, docName, openDoc, confirm, edit, undo }: { f: Fact; docNam
   );
 }
 
-function Cell({ v, onClick }: { v: KVal; onClick: () => void }) {
+export function Cell({ v, onClick }: { v: KVal; onClick: () => void }) {
   const tip = [v.why, v.aiNote, v.alts.length ? 'Also: ' + v.alts.map(a => a.value).join('; ') : '', v.rejected.length ? 'Not used: ' + v.rejected.map(r => `${r.value} (${r.why})`).join('; ') : '', v.src === 'profile' ? 'From the supplier master data' : ''].filter(Boolean).join('\n');
   return <button className={'lcell ' + v.status} onClick={onClick} title={tip}>{v.value ? fmtVal(v) : v.status === 'na' ? '' : '+ add'}{v.status === 'doubt' ? ' ?' : ''}{v.status === 'user' ? ' ✓' : ''}</button>;
 }
 
 /** One event opened: only its own KDEs (date, place, lot, quantity, references, event-specific authorizations). */
-function EventDetail({ ev, act, onRemove }: { ev: KEvent; act: Act; onRemove?: () => void }) {
+export function EventDetail({ ev, act, onRemove }: { ev: KEvent; act: Act; onRemove?: () => void }) {
   const own = Object.values(ev.vals).filter(v => !isMaster(v.key) && v.status !== 'na');
   const lineKeys = ev.lineKeys.filter(k => !isMaster(k) && ev.lines.some(l => l.vals[k] && l.vals[k].status !== 'na'))
     .filter(k => !(k === 'vessel' && ev.lines.every(l => l.vals.vessel?.value === l.label && l.vals.vessel.status !== 'doubt')));
@@ -203,7 +203,7 @@ function EventDetail({ ev, act, onRemove }: { ev: KEvent; act: Act; onRemove?: (
   );
 }
 
-function EditValue({ t, onClose, onSave }: { t: Target; onClose: () => void; onSave: (v: string, unit?: string) => void }) {
+export function EditValue({ t, onClose, onSave }: { t: Target; onClose: () => void; onSave: (v: string, unit?: string) => void }) {
   const { v } = t;
   const [val, setVal] = useState(v.value ?? '');
   const [unit, setUnit] = useState(v.unit ?? '');
@@ -227,7 +227,7 @@ function EditValue({ t, onClose, onSave }: { t: Target; onClose: () => void; onS
 }
 
 /** An event no document covers (e.g. a receipt nobody sent): enough to link it into the trace. */
-function AddEvent({ cte, stage, c, std, onClose, onSave }: { cte: string; stage?: Stage; c: CaseMeta; std: Std; onClose: () => void; onSave: (stage: Stage, e: KdeEntry) => void }) {
+export function AddEvent({ cte, stage, c, std, onClose, onSave }: { cte: string; stage?: Stage; c: CaseMeta; std: Std; onClose: () => void; onSave: (stage: Stage, e: KdeEntry) => void }) {
   const stages = std.stagesFor[cte] ?? ['source'];
   const [st, setSt] = useState<Stage>(stage && stages.includes(stage) ? stage : stages[0]);
   const [e, setE] = useState<KdeEntry>({ lot: c.lot });

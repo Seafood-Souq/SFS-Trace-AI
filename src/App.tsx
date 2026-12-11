@@ -8,19 +8,38 @@ import { checkKdes, docsFor, extractOne, guessLot, health, hintsFor, readOrder, 
 import { buildModel, runTrace } from './lib/engine';
 import { runChecks } from './lib/checks';
 import { reviewPayload } from './lib/report';
-import { Home } from './views/Home';
-import { NewTrace, type NewTraceInput } from './views/NewTrace';
-import { CaseView } from './views/CaseView';
+import { Traces } from './views/Traces';
+import { NewTrace, type NewTraceInput, type FiledNote } from './views/NewTrace';
+import { TraceView, type Step } from './views/TraceView';
 import { Profiles } from './views/Profiles';
+import { Settings } from './views/Settings';
+import { applyFilingRules, nextTraceId, tracedBefore } from './lib/filing';
 
-export type View = { name: 'home' } | { name: 'new' } | { name: 'case'; id: string } | { name: 'profiles' };
+/** Pages by URL hash, so the browser back button and links work (and AI Studio's frame keeps its place). */
+export type Route = { name: 'new' } | { name: 'traces'; tab: 'all' | 'files' } | { name: 'trace'; id: string; step: Step; doc?: string } | { name: 'suppliers' } | { name: 'settings' };
+const STEPS: Step[] = ['summary', 'resolve', 'requests', 'report', 'documents', 'reading'];
+export function parseRoute(h: string): Route | null {
+  const [a, b, c, d] = h.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (a === 'new') return { name: 'new' };
+  if (a === 'traces') return { name: 'traces', tab: 'all' };
+  if (a === 'files') return { name: 'traces', tab: 'files' };
+  if (a === 'suppliers') return { name: 'suppliers' };
+  if (a === 'settings') return { name: 'settings' };
+  if (a === 'trace' && b) return { name: 'trace', id: b, step: STEPS.includes(c as Step) ? (c as Step) : 'summary', doc: d || undefined };
+  return null;
+}
+export const hrefOf = (r: Route) => r.name === 'traces' ? (r.tab === 'files' ? '#files' : '#traces') : r.name === 'trace' ? `#trace/${r.id}/${r.step}${r.doc ? '/' + encodeURIComponent(r.doc) : ''}` : '#' + r.name;
+export const go = (r: Route) => { const h = hrefOf(r); if (location.hash !== h) location.hash = h; };
 const CONCURRENCY = 5;
 
 export default function App() {
   const [cases, setCases] = useState<CaseMeta[]>(() => loadCases());
   const [profiles, setProfiles] = useState<Profile[]>(() => loadProfiles());
   const [settings, setSettings] = useState(loadSettings);
-  const [view, setView] = useState<View>(() => (loadCases().length ? { name: 'home' } : { name: 'new' }));
+  const [route, setRoute] = useState<Route>(() => parseRoute(location.hash) ?? (loadCases().length ? { name: 'traces', tab: 'all' } : { name: 'new' }));
+  useEffect(() => { const f = () => { const r = parseRoute(location.hash); if (r) { setRoute(r); window.scrollTo({ top: 0 }); } }; window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
+  const setView = (r: Route) => go(r);
+  const [filed, setFiled] = useState<FiledNote | null>(null);
   const [ai, setAi] = useState<{ ready: boolean; mock: boolean; model: string; lite?: string; thinking?: string } | null>(null);
   const casesRef = useRef(cases); casesRef.current = cases;
   const profilesRef = useRef(profiles); profilesRef.current = profiles;
@@ -34,7 +53,7 @@ export default function App() {
   const [auth, setAuth] = useState(false);
   useEffect(() => { health().then(h => { setAi(h.ai); setAuth(!!h.auth); }); const i = setInterval(() => health().then(h => setAi(h.ai)), 30000); return () => clearInterval(i); }, []);
 
-  const update = useCallback((id: string, fn: (c: CaseMeta) => CaseMeta) => setCases(cs => cs.map(c => (c.id === id ? fn(c) : c))), []);
+  const update = useCallback((id: string, fn: (c: CaseMeta) => CaseMeta) => setCases(cs => cs.map(c => (c.id === id ? { ...fn(c), lastChange: new Date().toISOString() } : c))), []);
   const patchDoc = useCallback((cid: string, did: string, p: Partial<Doc>) => update(cid, c => ({ ...c, docs: c.docs.map(d => (d.id === did ? { ...d, ...p } : d)) })), [update]);
 
   /* ---- AI review after reading ---- */
@@ -141,7 +160,7 @@ export default function App() {
     casesRef.current = casesRef.current.map(c => (c.id === cid ? { ...c, docs: c.docs.map(fix) } : c));
   }, [update]);
 
-  /* ---- new trace: upload, unpack, queue ---- */
+  /* ---- upload and file: unpack on the server, apply the filing rules, no AI until Run trace ---- */
   const create = useCallback(async (inp: NewTraceInput, onProgress: (s: string) => void) => {
     const id = crypto.randomUUID();
     const parts: Part[] = [];
@@ -151,16 +170,47 @@ export default function App() {
       try { parts.push(...(await uploadFile(f.file, f.path))); }
       catch (e: any) { parts.push({ id: crypto.randomUUID(), name: f.file.name, kind: 'unsupported', mime: '', size: f.file.size, note: 'Upload failed: ' + (e?.message ?? e) }); }
     }
+    const rules = applyFilingRules(docsFor(parts), parts);
+    const before = tracedBefore(parts, casesRef.current);
+    const now = new Date().toISOString();
     const c: CaseMeta = {
-      id, name: inp.name || 'New trace', autoName: !inp.name, created: new Date().toISOString(),
+      id, name: inp.name || inp.shipment || 'New shipment', autoName: !inp.name, created: now, uploadedAt: now, shipment: inp.shipment || undefined,
       lot: inp.lot.trim(), aliases: inp.aliases, bbe: inp.bbe || undefined, direction: inp.direction, standard: inp.standard === 'auto' ? undefined : inp.standard, requestedAt: inp.requestedAt || undefined,
-      completedBy: settings.name || undefined, parts, docs: docsFor(parts), status: 'processing',
+      completedBy: settings.name || undefined, parts, docs: rules.docs, status: 'filed',
+      tracedBefore: before ? (before.traceId ? `${before.traceId} · ` : '') + before.name : undefined,
     };
     setCases(cs => [c, ...cs]);
     casesRef.current = [c, ...casesRef.current];
-    setView({ name: 'case', id });
-    setTimeout(() => process(id), 50);
-  }, [process, settings.name]);
+    setFiled({ id, name: c.shipment ?? c.name, files: rules.docs.filter(d => !d.parentId).length, docs: rules.docs.length, internal: rules.internal, sameFormat: rules.sameFormat, copies: rules.copies, before: c.tracedBefore });
+    setView({ name: 'traces', tab: 'files' });
+  }, [settings.name]);
+
+  /** Run trace on one or more filed shipments: several are traced together as one trace. Reading starts here. */
+  const runTraces = useCallback((ids: string[]) => {
+    const picked = ids.map(id => casesRef.current.find(c => c.id === id)).filter(Boolean) as CaseMeta[];
+    if (!picked.length) return;
+    const n = settings.nextId ?? 1;
+    const traceId = nextTraceId(settings.company, n);
+    setSettings(s => ({ ...s, nextId: n + 1 }));
+    let c: CaseMeta;
+    if (picked.length === 1) c = picked[0];
+    else {
+      const seen = new Set<string>();
+      const parts = picked.flatMap(p => p.parts).filter(p => (seen.has(p.id) ? false : (seen.add(p.id), true)));
+      const internal = new Set(picked.flatMap(p => p.docs.filter(d => d.internal).map(d => d.id)));
+      const docs = applyFilingRules(docsFor(parts), parts).docs.map(d => (internal.has(d.id) ? { ...d, internal: true } : d));
+      const first = picked[0];
+      c = { ...first, name: picked.map(p => p.shipment ?? p.name).join(' + '), shipment: picked.map(p => p.shipment ?? p.name).join(' + '), parts, docs,
+        lot: picked.map(p => p.lot).find(Boolean) ?? '', aliases: [...new Set(picked.flatMap(p => p.aliases))], bbe: picked.map(p => p.bbe).find(Boolean), requestedAt: picked.map(p => p.requestedAt).find(Boolean) };
+    }
+    const now = new Date().toISOString();
+    c = { ...c, traceId, tracedAt: now, status: 'processing', completedBy: c.completedBy || settings.name || undefined };
+    const rest = casesRef.current.filter(x => !picked.some(p => p.id === x.id));
+    casesRef.current = [c, ...rest];
+    setCases([c, ...rest]);
+    setView({ name: 'trace', id: c.id, step: 'reading' });
+    setTimeout(() => process(c.id), 50);
+  }, [process, settings]);
 
   const addFiles = useCallback(async (cid: string, files: { file: File; path: string }[]) => {
     const parts: Part[] = [];
@@ -168,12 +218,12 @@ export default function App() {
     // a re-sent file replaces the empty (0-byte) copy with the same name
     const names = new Set(parts.filter(p => p.size > 0).map(p => p.name.toLowerCase()));
     const merge = (c: CaseMeta): CaseMeta => ({
-      ...c, parts: [...c.parts, ...parts],
-      docs: [...c.docs.map(d => (d.status === 'empty' && names.has(d.name.toLowerCase()) ? { ...d, status: 'skipped' as const, note: 'Replaced by a new upload with the same name.' } : d)), ...docsFor(parts, c.parts)],
+      ...c, closedAt: undefined, parts: [...c.parts, ...parts],
+      docs: [...c.docs.map(d => (d.status === 'empty' && names.has(d.name.toLowerCase()) ? { ...d, status: 'skipped' as const, note: 'Replaced by a new upload with the same name.' } : d)), ...applyFilingRules(docsFor(parts, c.parts), parts).docs],
     });
     update(cid, merge);
     casesRef.current = casesRef.current.map(c => (c.id === cid ? merge(c) : c));
-    setTimeout(() => process(cid), 50);
+    if (casesRef.current.find(c => c.id === cid)?.status !== 'filed') setTimeout(() => process(cid), 50);
   }, [update, process]);
 
   const retry = useCallback((cid: string, docIds?: string[], full = false) => {
@@ -187,12 +237,14 @@ export default function App() {
   const split = useCallback((cid: string, groups: SplitGroup[], keepLoose: boolean) => {
     const c = casesRef.current.find(x => x.id === cid);
     if (!c) return;
-    const made = splitCase(c, groups, keepLoose).map(n => ({ ...n, completedBy: c.completedBy }));
+    let n0 = settings.nextId ?? 1;
+    const made = splitCase(c, groups, keepLoose).map((n, i) => ({ ...n, completedBy: c.completedBy, shipment: c.shipment, tracedAt: c.tracedAt ?? new Date().toISOString(), traceId: i === 0 && c.traceId ? c.traceId : nextTraceId(settings.company, n0++) }));
+    setSettings(s => ({ ...s, nextId: n0 }));
     setCases(cs => [...made, ...cs.filter(x => x.id !== cid)]);
     casesRef.current = [...made, ...casesRef.current.filter(x => x.id !== cid)];
-    setView({ name: 'home' });
+    setView({ name: 'traces', tab: 'all' });
     made.forEach((n, i) => { if (n.lot && n.docs.some(d => d.status === 'done')) setTimeout(() => review(n.id), 600 + i * 1500); if (n.docs.some(d => d.status === 'queued')) setTimeout(() => process(n.id), 300); });
-  }, [review, process]);
+  }, [review, process, settings]);
 
   const remove = useCallback((cid: string) => {
     const c = casesRef.current.find(x => x.id === cid);
@@ -200,7 +252,7 @@ export default function App() {
     // files can be shared with traces split from the same upload: only delete those no other trace uses
     const used = new Set(casesRef.current.filter(x => x.id !== cid).flatMap(x => x.parts.map(p => p.id)));
     if (c) deleteFiles(c.parts.map(p => p.id).filter(id => !used.has(id)));
-    setCases(cs => cs.filter(x => x.id !== cid)); setView({ name: 'home' });
+    setCases(cs => cs.filter(x => x.id !== cid)); setView({ name: 'traces', tab: c?.status === 'filed' ? 'files' : 'all' });
   }, []);
 
   const resetAll = useCallback(async () => {
@@ -217,43 +269,46 @@ export default function App() {
   useEffect(() => {
     for (const c of casesRef.current) {
       const stuck = c.docs.some(d => d.status === 'reading' || d.status === 'queued');
-      if (stuck) { update(c.id, x => ({ ...x, docs: x.docs.map(d => (d.status === 'reading' ? { ...d, status: 'queued' } : d)) })); setTimeout(() => process(c.id), 500); }
+      if (stuck && c.status !== 'filed') { update(c.id, x => ({ ...x, docs: x.docs.map(d => (d.status === 'reading' ? { ...d, status: 'queued' } : d)) })); setTimeout(() => process(c.id), 500); }
     }
   }, []); // eslint-disable-line
 
-  const cur = view.name === 'case' ? cases.find(c => c.id === view.id) : undefined;
-  const aiPill = useMemo(() => {
-    if (!ai) return <span className="pill"><span className="dot" />Checking Gemini…</span>;
-    if (!ai.ready) return <span className="pill bad" title="Add GEMINI_API_KEY in AI Studio Secrets"><span className="dot" />Gemini key missing</span>;
-    return <span className="pill ok" title={`Scans: ${ai.model} · typed documents: ${ai.lite ?? ai.model} · thinking: ${ai.thinking ?? 'default'}`}><span className="dot" />{ai.mock ? 'Mock AI (test mode)' : 'Gemini connected'}</span>;
-  }, [ai]);
+  const cur = route.name === 'trace' ? cases.find(c => c.id === route.id) : undefined;
+  const initials = (settings.name || 'You').split(/\s+/).filter(Boolean).map(w => w[0].toUpperCase()).join('').slice(0, 2);
+  const tab = route.name === 'new' ? 'new' : route.name === 'suppliers' ? 'suppliers' : route.name === 'settings' ? '' : 'traces';
 
   return (
     <div>
       <div className="nav">
-        <img className="logo" src="/sfs-logo.png" alt="SFS Technologies" onClick={() => setView({ name: 'home' })} />
-        <div className="product">SFS <span>Trace</span></div>
-        <div className="links">
-          <button className={view.name === 'home' || view.name === 'case' ? 'on' : ''} onClick={() => setView({ name: 'home' })}>Traces</button>
-          <button className={view.name === 'new' ? 'on' : ''} onClick={() => setView({ name: 'new' })}>New trace</button>
-          <button className={view.name === 'profiles' ? 'on' : ''} onClick={() => setView({ name: 'profiles' })}>Supplier profiles</button>
+        <img className="logo" src="/sfs-logo.png" alt="SFS Technologies" onClick={() => setView({ name: 'traces', tab: 'all' })} />
+        <div className="navlinks">
+          <button className={tab === 'new' ? 'on' : ''} onClick={() => setView({ name: 'new' })}>New trace</button>
+          <button className={tab === 'traces' ? 'on' : ''} onClick={() => setView({ name: 'traces', tab: 'all' })}>Traces</button>
+          <button className={tab === 'suppliers' ? 'on' : ''} onClick={() => setView({ name: 'suppliers' })}>Supplier profiles</button>
         </div>
-        <div className="right">{aiPill}<button className="pill" onClick={() => setResetOpen(true)} title="Remove all traces, files and supplier profiles">Clear all data</button>{auth && <button className="pill" onClick={() => { clearToken(); window.dispatchEvent(new Event('sfs-signed-out')); }} title="Sign out of SFS Trace">Sign out</button>}</div>
+        <div className="profwrap">
+          <button className="prof" onClick={() => setView({ name: 'settings' })} title="Profile and settings">
+            <span className="av">{initials}</span><span className="pn"><b>{settings.name || 'Your profile'}</b><small>{settings.company || 'Add your company'}</small></span><span className="muted" style={{ fontSize: 10 }}>▾</span>
+          </button>
+        </div>
       </div>
-      {view.name === 'home' && <Home cases={cases} open={id => setView({ name: 'case', id })} onNew={() => setView({ name: 'new' })} />}
-      {view.name === 'new' && <NewTrace aiReady={!!ai?.ready} onCreate={create} settings={settings} setSettings={setSettings} />}
-      {view.name === 'profiles' && <Profiles profiles={profiles} setProfiles={setProfiles} />}
-      {view.name === 'case' && cur && (
-        <CaseView key={cur.id} c={cur} update={fn => update(cur.id, fn)} onRetry={(ids, full) => retry(cur.id, ids, full)} onSkip={ids => skip(cur.id, ids)} onStop={() => stop(cur.id)}
+      {route.name === 'traces' && <Traces cases={cases} tab={route.tab} filed={filed} onDismissFiled={() => setFiled(null)} onRun={runTraces} onDelete={remove} />}
+      {route.name === 'new' && <NewTrace aiReady={!!ai?.ready} onCreate={create} settings={settings} setSettings={setSettings} />}
+      {route.name === 'suppliers' && <Profiles profiles={profiles} setProfiles={setProfiles} cases={cases} />}
+      {route.name === 'settings' && <Settings settings={settings} setSettings={setSettings} ai={ai} auth={auth} cases={cases} onClear={() => setResetOpen(true)}
+        onReread={(cid, ids) => retry(cid, ids, true)} onSignOut={() => { clearToken(); window.dispatchEvent(new Event('sfs-signed-out')); }} />}
+      {route.name === 'trace' && cur && (
+        <TraceView key={cur.id} c={cur} step={route.step} doc={route.doc} settings={settings} profiles={profiles} setProfiles={setProfiles} update={fn => update(cur.id, fn)}
+          onRetry={(ids, full) => retry(cur.id, ids, full)} onSkip={ids => skip(cur.id, ids)} onStop={() => stop(cur.id)} onResume={() => { update(cur.id, x => ({ ...x, blocked: undefined })); setTimeout(() => process(cur.id), 50); }}
           onAddFiles={f => addFiles(cur.id, f)} onReview={() => review(cur.id)} onDelete={() => remove(cur.id)} onSplit={(g, k) => split(cur.id, g, k)} running={running.current.has(cur.id)} />
       )}
-      {view.name === 'case' && !cur && <div className="page"><p className="sub">This trace no longer exists.</p></div>}
+      {route.name === 'trace' && !cur && <div className="page"><p className="sub">This trace no longer exists. <a href="#traces">Back to traces</a></p></div>}
       {resetOpen && (
         <Modal title="Clear all data?" onClose={() => !resetting && setResetOpen(false)} footer={<>
           <button className="btn ghost sm" disabled={resetting} onClick={() => setResetOpen(false)}>Cancel</button>
           <button className="btn sm" style={{ background: 'var(--red)' }} disabled={resetting} onClick={resetAll}>{resetting ? 'Clearing…' : 'Clear everything'}</button>
         </>}>
-          <div className="sub">For demos: removes all {cases.length} trace{cases.length !== 1 ? 's' : ''}, their uploaded files, your report edits and all supplier profiles from this browser and from the app's server. Your original files and your Gemini settings are not touched. This cannot be undone.</div>
+          <div className="sub">For demos: removes all {cases.length} trace{cases.length !== 1 ? 's' : ''} and filed shipments, their uploaded files, supplier requests and answers, your report edits and all supplier profiles from this browser and from the app's server. Your original files and your Gemini settings are not touched. This cannot be undone.</div>
         </Modal>
       )}
     </div>

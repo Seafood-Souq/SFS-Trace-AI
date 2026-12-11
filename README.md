@@ -9,6 +9,32 @@ Digital traceability prototype. Drop in any set of trace documents: scanned or t
 4. **AI review (Gemini):** cross-reads the linked trace for anything the rules missed, compares a submitted trace report claim by claim, and writes a plain-English summary.
 5. **Outputs:** a traceability summary report filled in from the documents (WWFc020 fields; editable, exports to .docx), a KDE spreadsheet per Critical Tracking Event (FSMA 204 layout, .csv), smart-form requests for each gap, and supplier profiles that learn each company's lot-code format and are fed back into later readings.
 
+## How a trace runs (WWF demo design)
+The screens follow the SFS Trace prototype and PRD for the WWF demo. Tracing logic and readings are unchanged; the steps and screens are new.
+
+1. **New trace: upload and file.** Drop files or folders and give the upload a shipment name. The name defaults to the folder or file name. Files are unpacked and filed. **No AI runs at this point.** Three rules are applied when a shipment is filed:
+   - Files in a **"Do not send"** folder are tagged **Internal**. Matching folder names include "Do not send", "Internal only", "Confidential" and "Not for supplier". These files are read for the trace but are never shared with a supplier or attached to a request.
+   - **The same document in two formats** (for example `Report.docx` and `Report.pdf` in the same folder) is read once. The typed format is kept.
+   - **Re-upload detection:** if most of the files were uploaded before, the shipment is tagged "traced before" and the earlier trace is named. Byte-identical copies are read only once.
+2. **Traces › Uploaded documents.** Filed shipments wait here. You can search, filter by supplier, product or upload date, and sort; the list shows 25 per page. Tick one shipment and press **Run trace**. Tick several and they are traced together as one trace. Each trace gets an ID such as WWF-0142, made from your organisation's initials (Profile and settings) and a running number.
+3. **Reading.** The chain builds as documents are read. Reading can be paused and resumed. When it is done, the screen shows **Trace ready**.
+4. **Summary.** This step shows the KPIs (click one to go to its detail) and the chain grouped into phases: Source, Processing, Logistics, Warehouse and Distribution. Up to two phases can be open at once. Click a step to see its records and documents. The step also shows durations, the AI review (verified events next to breaks in the chain) and the issues by severity, with who needs to act.
+5. **Resolve.** Every issue and every GDST / FSMA KDE is listed in chain order, with tabs **Priority**, **To confirm** and **All**, in a data view or one by one. You can:
+   - type into a field to fill or correct it;
+   - **Confirm** a doubtful value;
+   - **Ask [supplier]** to put the item on that supplier's request;
+   - **Accept** a gap, which keeps it and lists it in the report;
+   - **Add info** yourself;
+   - **Undo** any of these.
+
+   The same field missing on many events of one step is shown as a single row, and **Show each** opens the individual rows. Companies and vessels have their own tables, and values entered there are kept for later traces.
+6. **Requests.** There is one card per supplier, with the items asked for on Resolve. You can edit the questions, the contact and the reply-by date. **Send by email** opens your mail app with the link; **Copy link** copies it. The supplier opens a **smart form that needs no login** (`#form/<token>`): they answer each item, attach files and send. The trace sees "Opened" and "Replied". **Add answers to the trace** brings the reply in as a document plus its files, which are read like any other. Short typed values fill their fields, and the items are marked answered.
+7. **Report.** The supplier's own report is compared claim by claim with the documents, with filters such as needs attention, differs and not reported. The WWF summary report is editable. **Download report (.docx)** closes the trace, and the trace reopens if new documents arrive.
+
+**Documents** (button in the trace header) is the library. Documents can be grouped by chain step, type or company, and filtered by status and issues. It shows the original, the values read and the AI cost. **Supplier profiles** are created automatically and offer quick checks: confirm the lot-code format, merge two names for the same company, add a contact for requests. **Profile and settings** holds your name, email and organisation (shown to suppliers), the default commodity, the trace number, the Gemini models, "Re-read flagged documents" and the data controls.
+
+Supplier requests are stored on the app's server in `SFS_DATA_DIR`, which defaults to the system temp folder. A redeploy may clear them, which is fine for the demo. Traces and files stay in the browser.
+
 ## Checks: request, add or accept
 Each point on the Checks tab is one line, grouped by what it is about: where the trace breaks, quantities and stock, documents, and extra points from the AI review. Click a point to see the detail, the affected items and the evidence. Then:
 - **Request from …** drafts a short email asking for exactly what is missing.
@@ -128,9 +154,9 @@ The report also checks each product claim (MSC, ASC, organic, pole & line and si
 
 ## Testing
 
-`SFS_MOCK_DIR=test/fixtures/gyp npm run dev` replaces Gemini with stored answers for the GYP white-sauce pack, matched by file name. `node test/e2e.cjs "<folder with the GYP documents>" test/shots` runs the whole journey in headless Chrome. A second fixture set for the Horizon tuna pack is in `test/fixtures/horizon`.
+`SFS_MOCK_DIR=test/fixtures/gyp npm run dev` replaces Gemini with stored answers for the GYP white-sauce pack, matched by file name. `node test/e2e.cjs "<folder with the GYP documents>" test/shots "<shipment name>"` runs the whole journey in headless Chrome: upload and file, run trace, Summary, Resolve (ask, accept, type a value), Requests (the supplier answers the form in a separate browser with no login, and the answers come back), Report, Documents, Traces, Supplier profiles and Settings. Set `SFS_PASSWORD` to run it behind the team password. A second fixture set for the Horizon tuna pack is in `test/fixtures/horizon`.
 
 ## Limits
-- This is a prototype: no logins and no shared database. Each browser keeps its own traces.
+- This is a prototype: one team password and no shared database. Each browser keeps its own traces; only supplier requests are kept on the server.
 - The tool cannot add data that was never recorded. When a warehouse books by container, the trace beyond that point is container-level, and the tool says so.
 - Very long scanned PDFs (50+ pages of handwriting) can take a few minutes, and may be read only in part. The document view shows when that happened.
