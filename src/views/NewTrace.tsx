@@ -9,7 +9,7 @@ export interface NewTraceInput { shipment: string; name: string; lot: string; al
 export interface FiledNote { id: string; name: string; files: number; docs: number; internal: number; sameFormat: number; copies: number; before?: string }
 
 export function NewTrace({ onCreate, aiReady, settings, setSettings }: {
-  onCreate: (i: NewTraceInput, p: (s: string) => void) => Promise<void>; aiReady: boolean;
+  onCreate: (i: NewTraceInput, p: (s: string) => void, run: boolean) => Promise<void>; aiReady: boolean;
   settings: Settings; setSettings: (s: Settings) => void;
 }) {
   const [files, setFiles] = useState<PickedFile[]>([]);
@@ -26,9 +26,9 @@ export function NewTrace({ onCreate, aiReady, settings, setSettings }: {
   const total = files.reduce((a, f) => a + f.file.size, 0);
   const folders = [...files.reduce((m, f) => (f.path ? m.set(f.path, (m.get(f.path) ?? 0) + 1) : m), new Map<string, number>())].sort((a, b) => a[0].localeCompare(b[0]));
   const internal = files.filter(f => isInternal(f.path)).length;
-  const go = async () => {
+  const go = async (run: boolean) => {
     setErr(''); setBusy('Starting…');
-    try { await onCreate({ shipment: shipment.trim() || defaultShipmentName(files), name: name.trim(), lot, aliases: aliases.split(',').map(s => s.trim()).filter(Boolean), bbe, direction, standard, requestedAt: requestedAt ? new Date(requestedAt).toISOString() : '', files }, setBusy); }
+    try { await onCreate({ shipment: shipment.trim() || defaultShipmentName(files), name: name.trim(), lot, aliases: aliases.split(',').map(s => s.trim()).filter(Boolean), bbe, direction, standard, requestedAt: requestedAt ? new Date(requestedAt).toISOString() : '', files }, setBusy, run); }
     catch (e: any) { setErr(String(e?.message ?? e)); setBusy(''); }
   };
   return (
@@ -72,8 +72,12 @@ export function NewTrace({ onCreate, aiReady, settings, setSettings }: {
       </div>
       {err && <div className="note red" style={{ marginTop: 12 }}>{err}</div>}
       <div className="spread" style={{ marginTop: 18 }}>
-        <div className="sub" style={{ maxWidth: 560 }}>{busy || 'Files are filed by shipment under Traces › Uploaded documents. Nothing is read by the AI until you run a trace.'}</div>
-        <button className="btn" disabled={!files.length || !!busy} onClick={go}>{busy ? <><span className="spin" style={{ borderColor: 'rgba(255,255,255,.4)', borderTopColor: '#fff' }} />Uploading…</> : 'Upload and file →'}</button>
+        <div className="sub" style={{ maxWidth: 520 }}>{busy || <><b style={{ color: 'var(--ink)' }}>Upload and file</b> keeps the files under Traces › Uploaded documents, unread, until you run a trace. <b style={{ color: 'var(--ink)' }}>Upload and run trace</b> starts reading straight away.</>}</div>
+        <div className="row" style={{ flexWrap: 'nowrap', marginLeft: 'auto' }}>
+          {busy ? <span className="btn" aria-busy="true"><span className="spin" style={{ borderColor: 'rgba(255,255,255,.4)', borderTopColor: '#fff' }} />Uploading…</span> : <>
+            <button className="btn ghost" disabled={!files.length} onClick={() => go(false)}>Upload and file</button>
+            <button className="btn" disabled={!files.length || !aiReady} title={aiReady ? undefined : 'Connect SFS AI first, or upload and file for now'} onClick={() => go(true)}>Upload and run trace →</button></>}
+        </div>
       </div>
     </div>
   );

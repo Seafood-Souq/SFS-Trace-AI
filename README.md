@@ -12,7 +12,7 @@ Digital traceability prototype. Drop in any set of trace documents: scanned or t
 ## How a trace runs (WWF demo design)
 The screens follow the SFS Trace prototype and PRD for the WWF demo. Tracing logic and readings are unchanged; the steps and screens are new.
 
-1. **New trace: upload and file.** Drop files or folders and give the upload a shipment name. The name defaults to the folder or file name. Files are unpacked and filed. **No AI runs at this point.** Three rules are applied when a shipment is filed:
+1. **New trace: upload and file, or upload and run trace.** **Upload and run trace** starts reading straight away. Drop files or folders and give the upload a shipment name. The name defaults to the folder or file name. Files are unpacked and filed. **No AI runs at this point.** Three rules are applied when a shipment is filed:
    - Files in a **"Do not send"** folder are tagged **Internal**. Matching folder names include "Do not send", "Internal only", "Confidential" and "Not for supplier". These files are read for the trace but are never shared with a supplier or attached to a request.
    - **The same document in two formats** (for example `Report.docx` and `Report.pdf` in the same folder) is read once. The typed format is kept.
    - **Re-upload detection:** if most of the files were uploaded before, the shipment is tagged "traced before" and the earlier trace is named. Byte-identical copies are read only once.

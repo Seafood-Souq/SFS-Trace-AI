@@ -161,7 +161,7 @@ export default function App() {
   }, [update]);
 
   /* ---- upload and file: unpack on the server, apply the filing rules, no AI until Run trace ---- */
-  const create = useCallback(async (inp: NewTraceInput, onProgress: (s: string) => void) => {
+  const create = useCallback(async (inp: NewTraceInput, onProgress: (s: string) => void, run = false): Promise<string> => {
     const id = crypto.randomUUID();
     const parts: Part[] = [];
     let i = 0;
@@ -181,8 +181,11 @@ export default function App() {
     };
     setCases(cs => [c, ...cs]);
     casesRef.current = [c, ...casesRef.current];
-    setFiled({ id, name: c.shipment ?? c.name, files: rules.docs.filter(d => !d.parentId).length, docs: rules.docs.length, internal: rules.internal, sameFormat: rules.sameFormat, copies: rules.copies, before: c.tracedBefore });
-    setView({ name: 'traces', tab: 'files' });
+    if (!run) {
+      setFiled({ id, name: c.shipment ?? c.name, files: rules.docs.filter(d => !d.parentId).length, docs: rules.docs.length, internal: rules.internal, sameFormat: rules.sameFormat, copies: rules.copies, before: c.tracedBefore });
+      setView({ name: 'traces', tab: 'files' });
+    }
+    return id;
   }, [settings.name]);
 
   /** Run trace on one or more filed shipments: several are traced together as one trace. Reading starts here. */
@@ -293,7 +296,7 @@ export default function App() {
         </div>
       </div>
       {route.name === 'traces' && <Traces cases={cases} tab={route.tab} filed={filed} onDismissFiled={() => setFiled(null)} onRun={runTraces} onDelete={remove} />}
-      {route.name === 'new' && <NewTrace aiReady={!!ai?.ready} onCreate={create} settings={settings} setSettings={setSettings} />}
+      {route.name === 'new' && <NewTrace aiReady={!!ai?.ready} onCreate={async (inp, prog, run) => { const id = await create(inp, prog, run); if (run) runTraces([id]); }} settings={settings} setSettings={setSettings} />}
       {route.name === 'suppliers' && <Profiles profiles={profiles} setProfiles={setProfiles} cases={cases} />}
       {route.name === 'settings' && <Settings settings={settings} setSettings={setSettings} ai={ai} auth={auth} cases={cases} onClear={() => setResetOpen(true)}
         onReread={(cid, ids) => retry(cid, ids, true)} onSignOut={() => { clearToken(); window.dispatchEvent(new Event('sfs-signed-out')); }} />}
