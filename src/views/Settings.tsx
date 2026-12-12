@@ -43,6 +43,8 @@ export function Settings({ settings, setSettings, ai, auth, cases, onClear, onRe
           {!ai ? 'Checking SFS AI…' : !ai.ready ? <span style={{ color: 'var(--red-d)' }}>SFS AI key missing: add GEMINI_API_KEY in AI Studio Secrets.</span> : ai.mock ? 'SFS AI in test mode (stored answers)' : 'SFS AI connected: scans and handwriting with the full model, typed documents with the fast model.'}
         </div>
         {last && <div className="sub" style={{ marginTop: 4 }}>Last trace{last.traceId ? ` (${last.traceId})` : ''}: {mins ? `read in ${mins} min · ` : ''}{k2(tokIn)} in / {k2(tokOut)} out tokens{k && k.calls ? ` · ${fmtUsd(k.usd)} at list price` : ''}. All traces: {fmtUsd(allCost)}.</div>}
+        <label className="row" style={{ marginTop: 10, alignItems: 'flex-start', flexWrap: 'nowrap' }}><input type="checkbox" style={{ marginTop: 3 }} checked={settings.autoReview !== false} onChange={e => setSettings({ ...settings, autoReview: e.target.checked })} />
+          <span className="small"><b>Re-run the AI review automatically after edits</b><br /><span className="muted">When values are typed in or events added, the AI review and KDE check run again 2 minutes after the last edit (about $0.06–0.13 per re-run at list price). Off: a "Run again" button shows instead.</span></span></label>
         {last && <button className="btn ghost sm" style={{ marginTop: 10 }} disabled={!flagged.length} onClick={() => onReread(last.id, flagged.map(d => d.id))}>Re-read flagged documents (full model){flagged.length ? ` · ${flagged.length}` : ''}</button>}
       </div>
       <div className="card pad" style={{ marginTop: 14 }}>

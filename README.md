@@ -35,6 +35,8 @@ The screens follow the SFS Trace prototype and PRD for the WWF demo. Tracing log
 
 **Send supplier requests from the published app.** AI Studio's preview address (`ais-dev-…run.app`) only works for people signed in to your AI Studio project, so a supplier opening a link to it is asked to sign in to Google. The smart form itself has no password: it is open even when `SFS_PASSWORD` is set. Forms are kept on the server that created them, so create and send them from the published address. If the published app has a second address, such as a custom `ai.studio` name, set it in Profile and settings, or in `SFS_PUBLIC_URL`, to use it in the links. The Requests step warns when you are on the preview address.
 
+**Keeping the AI review current.** New documents always trigger a fresh AI review and AI KDE check when reading finishes. Typed values and added events update the chain, checks and KDEs at once, with no AI call. When they make the AI review out of date, Summary and Resolve say so and offer **Run again now**, and the review re-runs on its own 2 minutes after the last edit. That costs about $0.06–0.13 per re-run at list price; turn it off in Profile and settings.
+
 On screen the AI is called **SFS AI**. Underneath it is Gemini, and the `GEMINI_API_KEY` secret is unchanged.
 
 Supplier requests are stored on the app's server in `SFS_DATA_DIR`, which defaults to the system temp folder. A redeploy may clear them, which is fine for the demo. Traces and files stay in the browser.

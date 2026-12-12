@@ -18,7 +18,7 @@ export function saveCases(cs: CaseMeta[]) {
 }
 export const loadProfiles = (): Profile[] => safe(() => JSON.parse(localStorage.getItem(PROFILES) ?? '[]'), []);
 export const saveProfiles = (p: Profile[]) => safe(() => localStorage.setItem(PROFILES, JSON.stringify(p)), undefined);
-export interface Settings { name: string; email?: string; company?: string; idPrefix?: string; nextId?: number; defaultStandard?: CaseMeta['standard']; publicUrl?: string }
+export interface Settings { name: string; email?: string; company?: string; idPrefix?: string; nextId?: number; defaultStandard?: CaseMeta['standard']; publicUrl?: string; autoReview?: boolean }
 export const loadSettings = (): Settings => safe(() => ({ name: '', ...JSON.parse(localStorage.getItem(SETTINGS) ?? '{}') }), { name: '' });
 export const saveSettings = (s: Settings) => safe(() => localStorage.setItem(SETTINGS, JSON.stringify(s)), undefined);
 

@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { CaseMeta, Doc, Profile, Stage } from '../lib/types';
 import { STAGE_ORDER, stageLabel } from '../lib/types';
 import type { Settings } from '../lib/store';
-import { traceData, STATUS_TAG, type TraceData } from '../lib/traceData';
+import { traceData, STATUS_TAG, reviewStale, AUTO_REVIEW_MS, type TraceData } from '../lib/traceData';
 import { buildResolve, issueRows } from '../lib/resolve';
 import { buildTimeline } from '../lib/timeline';
 import { eventsCsv } from '../lib/kevents';
@@ -104,6 +104,7 @@ export function TraceView(p: Props) {
           <a key={k} href={`#trace/${c.id}/${k}`} className={(k === step ? 'on' : '') + (i < idx ? ' done' : '')}><i>{i < idx ? '✓' : i + 1}</i><span>{l}<small>{stepState[k as keyof typeof stepState]}</small></span></a>
         ))}</div>}
 
+        {(step === 'summary' || step === 'resolve') && reviewStale(c) && <StaleNote c={c} auto={p.settings.autoReview !== false} onReview={p.onReview} />}
         {step === 'summary' && <Summary c={c} d={d} secs={secs} onReview={p.onReview} update={update} />}
         {step === 'resolve' && <Resolve c={c} d={d} secs={secs} update={update} showToast={showToast} onAddFiles={p.onAddFiles} />}
         {step === 'requests' && <Requests c={c} d={d} secs={secs} update={update} settings={p.settings} profiles={p.profiles} setProfiles={p.setProfiles} showToast={showToast} onAddFiles={p.onAddFiles} />}
@@ -120,6 +121,19 @@ export function TraceView(p: Props) {
       </div>
     </SeaCtx.Provider>
   );
+}
+
+/** The trace changed after the AI review ran (typed values, added events, new documents). */
+function StaleNote({ c, auto, onReview }: { c: CaseMeta; auto: boolean; onReview: () => void }) {
+  const [, tick] = useState(0);
+  useEffect(() => { if (!auto) return; const i = setInterval(() => tick(n => n + 1), 15000); return () => clearInterval(i); }, [auto]);
+  const at = c.lastChange ? Date.parse(c.lastChange) : Date.now();
+  const left = Math.max(0, Math.ceil((at + AUTO_REVIEW_MS - Date.now()) / 60000));
+  return <div className="note amber spread" style={{ marginTop: 12, flexWrap: 'nowrap' }}>
+    <span><b>Changed since the last AI review</b> ({new Date(c.aiReview!.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}). Chain, checks and KDEs are up to date; the AI review is not.
+      {auto ? ` They run again automatically ${left ? `in about ${left} min` : 'shortly'} once you stop editing.` : ' Automatic re-runs are off (Profile and settings).'}</span>
+    <button className="btn sm" style={{ flex: 'none' }} onClick={onReview}>Run again now</button>
+  </div>;
 }
 
 function LotInput({ c, update }: { c: CaseMeta; update: Props['update'] }) {

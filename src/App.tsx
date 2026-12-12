@@ -14,6 +14,7 @@ import { TraceView, type Step } from './views/TraceView';
 import { Profiles } from './views/Profiles';
 import { Settings } from './views/Settings';
 import { applyFilingRules, nextTraceId, tracedBefore } from './lib/filing';
+import { reviewSig, reviewStale, AUTO_REVIEW_MS } from './lib/traceData';
 
 /** Pages by URL hash, so the browser back button and links work (and AI Studio's frame keeps its place). */
 export type Route = { name: 'new' } | { name: 'traces'; tab: 'all' | 'files' } | { name: 'trace'; id: string; step: Step; doc?: string } | { name: 'suppliers' } | { name: 'settings' };
@@ -61,9 +62,10 @@ export default function App() {
     const c = casesRef.current.find(x => x.id === cid); if (!c || !c.lot) return;
     update(cid, x => ({ ...x, aiReview: { ...(x.aiReview ?? { narrative: '', findings: [], report_check: [] }), at: '', error: undefined } as any }));
     try {
+      const sig = reviewSig(c);
       const m = buildModel(c); const t = runTrace(m, c.lot, c.aliases); const f = runChecks(c, m, t);
       const r = await runReview(reviewPayload(c, m, t, f));
-      update(cid, x => ({ ...x, aiReview: r }));
+      update(cid, x => ({ ...x, aiReview: { ...r, sig } }));
       // then make sense of the KDEs per event (uses the lot aliases the review found)
       const c2 = casesRef.current.find(x => x.id === cid);
       if (c2) checkKdes(c2).then(k => update(cid, x => ({ ...x, kdeAi: k })), e => update(cid, x => ({ ...x, kdeAi: { at: new Date().toISOString(), sig: '', items: [], error: String(e?.message ?? e) } })));
@@ -159,6 +161,22 @@ export default function App() {
     update(cid, c => ({ ...c, docs: c.docs.map(fix) }));
     casesRef.current = casesRef.current.map(c => (c.id === cid ? { ...c, docs: c.docs.map(fix) } : c));
   }, [update]);
+
+  /* ---- keep the AI review current: re-run it once edits have stopped for AUTO_REVIEW_MS ---- */
+  const autoTimers = useRef(new Map<string, { sig: string; t: ReturnType<typeof setTimeout> }>());
+  useEffect(() => {
+    if (settings.autoReview === false) { autoTimers.current.forEach(x => clearTimeout(x.t)); autoTimers.current.clear(); return; }
+    for (const c of cases) {
+      const busy = c.status !== 'ready' || running.current.has(c.id) || c.docs.some(d => d.status === 'reading' || d.status === 'queued');
+      const cur = autoTimers.current.get(c.id);
+      if (busy || !reviewStale(c)) { if (cur) { clearTimeout(cur.t); autoTimers.current.delete(c.id); } continue; }
+      const sig = reviewSig(c);
+      if (cur?.sig === sig) continue;          // same edits, timer already running
+      if (cur) clearTimeout(cur.t);            // a new edit: start the wait again
+      autoTimers.current.set(c.id, { sig, t: setTimeout(() => { autoTimers.current.delete(c.id); const x = casesRef.current.find(y => y.id === c.id); if (x && reviewStale(x)) review(c.id); }, AUTO_REVIEW_MS) });
+    }
+  }, [cases, settings.autoReview, review]);
+  useEffect(() => () => autoTimers.current.forEach(x => clearTimeout(x.t)), []);
 
   /* ---- upload and file: unpack on the server, apply the filing rules, no AI until Run trace ---- */
   const create = useCallback(async (inp: NewTraceInput, onProgress: (s: string) => void, run = false): Promise<string> => {

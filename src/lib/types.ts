@@ -363,4 +363,5 @@ export interface AiReview {
   report_check: { field: string; reported: string; evidence: string; status: 'matches' | 'differs' | 'not_in_evidence' | 'missing_in_report'; note?: string }[];
   lot_aliases?: string[];
   error?: string;
+  sig?: string;        // what the trace looked like when reviewed (reviewSig)
 }

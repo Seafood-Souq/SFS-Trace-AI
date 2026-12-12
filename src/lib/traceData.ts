@@ -44,3 +44,15 @@ export function traceData(c: CaseMeta): TraceData {
 
 /** "Horizon Fisheries" from "Horizon Fisheries Private Limited": short company name for buttons. */
 export const shortCo = (s?: string) => (s ?? '').replace(/\b(private|pvt|limited|ltd|plc|inc|llc|gmbh|nv|bv|spa|company|partnership)\b\.?|(?<![\w-])(co|s\.a)(?![\w-])\.?/gi, '').replace(/[,.]+$/, '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).join(' ') || s || '';
+
+/** Everything the AI review reads: documents read, the lot, values typed in, events added, the standard.
+ *  When this differs from the signature stored with the review, the review is out of date. */
+export function reviewSig(c: CaseMeta): string {
+  const src = JSON.stringify([c.lot, c.aliases, c.standard, c.docs.filter(d => d.status === 'done').map(d => d.id).sort(), c.kdeDecisions ?? {}, (c.userEvents ?? []).map(u => [u.id, u.values])]);
+  let h = 5381; for (let i = 0; i < src.length; i++) h = ((h << 5) + h + src.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+/** The review ran, finished, and the trace has changed since (reviews from before signatures existed count as current). */
+export const reviewStale = (c: CaseMeta) => !!c.aiReview?.at && !c.aiReview.error && !!c.aiReview.sig && c.aiReview.sig !== reviewSig(c);
+/** Re-run the AI review this long after the last edit (2 minutes; tests can shorten it with localStorage sfs.autoReviewMs). */
+export const AUTO_REVIEW_MS = (() => { try { return Number(localStorage.getItem('sfs.autoReviewMs')) || 120000; } catch { return 120000; } })();
