@@ -53,14 +53,14 @@ function isNotFound(e: any) {
 export function friendlyError(e: any): string {
   const s = String(e?.message ?? e);
   if (s.startsWith('[quota]') || s.startsWith('[credits]') || s.startsWith('[rate]')) return s;
-  if (/API key not valid|API_KEY_INVALID|401/i.test(s)) return 'Gemini rejected the API key. Check GEMINI_API_KEY in Secrets.';
+  if (/API key not valid|API_KEY_INVALID|401/i.test(s)) return 'SFS AI could not start: the API key was rejected. Check GEMINI_API_KEY in Secrets.';
   const ri = rateInfo(e);
-  if (ri.kind === 'credits') return '[credits] Gemini says the project is out of credits or billing is not set up. Top up in Google AI Studio → Billing, then press Resume.';
-  if (ri.kind === 'day') return `[quota] Daily Gemini quota used up${ri.quota ? ` (${ri.quota})` : ''}. Reading resumes tomorrow, or raise the quota / switch model in AI Studio.`;
-  if (ri.kind === 'minute') return '[rate] Gemini rate limit: too many requests per minute. The file will be retried automatically.';
-  if (/PERMISSION_DENIED|403/i.test(s)) return 'Gemini refused the request (permission denied). Check the API key and the model access.';
-  if (ri.kind === 'busy') return 'Gemini is busy right now. Retry in a moment.';
-  if (/deadline|timeout|ETIMEDOUT/i.test(s)) return 'Gemini took too long on this file. Retry, or split a very long PDF.';
+  if (ri.kind === 'credits') return '[credits] SFS AI: Google says the project is out of credits or billing is not set up. Top up in Google AI Studio → Billing, then press Resume.';
+  if (ri.kind === 'day') return `[quota] Daily SFS AI quota used up${ri.quota ? ` (${ri.quota})` : ''}. Reading resumes tomorrow, or raise the quota / switch model in AI Studio.`;
+  if (ri.kind === 'minute') return '[rate] SFS AI rate limit: too many requests per minute. The file will be retried automatically.';
+  if (/PERMISSION_DENIED|403/i.test(s)) return 'SFS AI was refused (permission denied). Check the API key and the model access.';
+  if (ri.kind === 'busy') return 'SFS AI is busy right now. Retry in a moment.';
+  if (/deadline|timeout|ETIMEDOUT/i.test(s)) return 'SFS AI took too long on this file. Retry, or split a very long PDF.';
   return s.slice(0, 300);
 }
 
@@ -71,13 +71,13 @@ function thinkingFor(model: string): any {
 }
 
 async function generate(contents: any[], schema: any, opts: { tier?: 'main' | 'lite'; maxOut?: number; system?: string } = {}): Promise<{ json: any; model: string; usage: Usage }> {
-  if (!ai) throw new Error('No Gemini API key. Add GEMINI_API_KEY in AI Studio Secrets.');
+  if (!ai) throw new Error('No AI key. Add GEMINI_API_KEY in AI Studio Secrets.');
   const tier = opts.tier ?? 'main';
   const base = tier === 'lite' ? [...LITE, ...CANDIDATES] : CANDIDATES;
   const w = working[tier];
   const fresh = (m: string) => !exhausted.has(m) || Date.now() - exhausted.get(m)! > 6 * 3600_000;
   const list = (w ? [w, ...base.filter(m => m !== w)] : base).filter(fresh);
-  if (!list.length) throw new Error('[quota] Daily Gemini quota used up on every available model. Reading resumes tomorrow, or raise the quota in AI Studio.');
+  if (!list.length) throw new Error('[quota] Daily SFS AI quota used up on every available model. Reading resumes tomorrow, or raise the quota in AI Studio.');
   let lastErr: any;
   for (const model of list) {
     for (let attempt = 0; attempt < 8; attempt++) {
@@ -99,7 +99,7 @@ async function generate(contents: any[], schema: any, opts: { tier?: 'main' | 'l
         const text = r.text ?? '';
         const finish = r.candidates?.[0]?.finishReason;
         const json = parseJson(text);
-        if (json === undefined) throw new Error('Gemini returned unreadable JSON' + (finish ? ` (finish: ${finish})` : ''));
+        if (json === undefined) throw new Error('SFS AI returned an unreadable answer' + (finish ? ` (finish: ${finish})` : ''));
         if (finish === 'MAX_TOKENS') json.__truncated = true;
         return { json, model, usage };
       } catch (e: any) {
@@ -121,7 +121,7 @@ async function generate(contents: any[], schema: any, opts: { tier?: 'main' | 'l
     }
   }
   if (lastErr && rateInfo(lastErr).kind === 'day') throw new Error(friendlyError(lastErr));
-  throw lastErr ?? new Error('No Gemini model available');
+  throw lastErr ?? new Error('No SFS AI model available');
 }
 
 /** Parse JSON, repairing output that was cut off mid-way. */
@@ -149,7 +149,7 @@ async function fileParts(part: Part, bytes: Uint8Array): Promise<any[]> {
     const up = await paced(() => ai!.files.upload({ file: new Blob([bytes as Uint8Array<ArrayBuffer>], { type: part.mime }), config: { mimeType: part.mime, displayName: part.name.slice(0, 100) } }));
     let f = up;
     for (let i = 0; i < 90 && f.state === 'PROCESSING'; i++) { await new Promise(r => setTimeout(r, 2000)); f = await ai!.files.get({ name: up.name! }); }
-    if (f.state === 'FAILED') throw new Error('Gemini could not process this file');
+    if (f.state === 'FAILED') throw new Error('SFS AI could not process this file');
     return [createPartFromUri(f.uri!, f.mimeType ?? part.mime)];
   }
   if (part.kind === 'pdf' || part.kind === 'image') return [{ inlineData: { mimeType: part.mime, data: Buffer.from(bytes).toString('base64') } }];

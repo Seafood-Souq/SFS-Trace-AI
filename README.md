@@ -33,6 +33,10 @@ The screens follow the SFS Trace prototype and PRD for the WWF demo. Tracing log
 
 **Documents** (button in the trace header) is the library. Documents can be grouped by chain step, type or company, and filtered by status and issues. It shows the original, the values read and the AI cost. **Supplier profiles** are created automatically and offer quick checks: confirm the lot-code format, merge two names for the same company, add a contact for requests. **Profile and settings** holds your name, email and organisation (shown to suppliers), the default commodity, the trace number, the Gemini models, "Re-read flagged documents" and the data controls.
 
+**Send supplier requests from the published app.** AI Studio's preview address (`ais-dev-…run.app`) only works for people signed in to your AI Studio project, so a supplier opening a link to it is asked to sign in to Google. The smart form itself has no password: it is open even when `SFS_PASSWORD` is set. Forms are kept on the server that created them, so create and send them from the published address. If the published app has a second address, such as a custom `ai.studio` name, set it in Profile and settings, or in `SFS_PUBLIC_URL`, to use it in the links. The Requests step warns when you are on the preview address.
+
+On screen the AI is called **SFS AI**. Underneath it is Gemini, and the `GEMINI_API_KEY` secret is unchanged.
+
 Supplier requests are stored on the app's server in `SFS_DATA_DIR`, which defaults to the system temp folder. A redeploy may clear them, which is fine for the demo. Traces and files stay in the browser.
 
 ## Checks: request, add or accept

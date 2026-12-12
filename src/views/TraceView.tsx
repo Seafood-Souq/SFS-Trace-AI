@@ -222,14 +222,14 @@ function Reading(p: Props & { d: TraceData }) {
       <div className="sub">{ready ? `${found} of ${bx.length} chain steps found. ${d.open.filter(f => f.sev !== 'info').length} issues${d.open.some(f => f.cat === 'break') ? `, including ${d.open.filter(f => f.cat === 'break').length} break${d.open.filter(f => f.cat === 'break').length > 1 ? 's' : ''} in the chain` : ''}.` : 'The chain builds as each step is linked. You can leave this page.'}{c.traceId ? ` · Trace ${c.traceId}` : ''}</div>
       <div className="card pad" style={{ marginTop: 16 }}>
         <div className="readline">
-          <span className="small muted">{ready ? (c.aiReview && !c.aiReview.at ? 'Reviewing the linked documents with Gemini…' : 'Done') : paused ? 'Paused' : reading ? `Reading ${reading.extraction?.title ?? reading.name}…` : 'Linking records…'}</span>
+          <span className="small muted">{ready ? (c.aiReview && !c.aiReview.at ? 'Reviewing the linked documents with SFS AI…' : 'Done') : paused ? 'Paused' : reading ? `Reading ${reading.extraction?.title ?? reading.name}…` : 'Linking records…'}</span>
           <div className="row"><span className="small muted">{done} of {toRead.length} documents read{skipped ? ` · ${skipped} not sent (copies, templates, empty)` : ''}</span>
             {busy && <button className="btn ghost sm" onClick={p.onStop}>Pause</button>}
             {paused && <button className="btn ghost sm" onClick={p.onResume}>Resume</button>}
             {ready && <a className="btn sm" href={`#trace/${c.id}/summary`}>See summary →</a>}</div>
         </div>
         <div className="bar"><i style={{ width: (toRead.length ? Math.round(done / toRead.length * 100) : 100) + '%' }} /></div>
-        {pace && pace.pausedForMs > 0 && <div className="small" style={{ marginTop: 8, color: 'var(--amber)', fontWeight: 600 }}>Gemini asked us to slow down (rate limit). Waiting {Math.ceil(pace.pausedForMs / 1000)}s, then reading {pace.limit} at a time. Nothing is lost.</div>}
+        {pace && pace.pausedForMs > 0 && <div className="small" style={{ marginTop: 8, color: 'var(--amber)', fontWeight: 600 }}>SFS AI asked us to slow down (rate limit). Waiting {Math.ceil(pace.pausedForMs / 1000)}s, then reading {pace.limit} at a time. Nothing is lost.</div>}
         {c.blocked && <div className="note red" style={{ marginTop: 10 }}><b>Reading paused.</b> {c.blocked}</div>}
         <div className="chain" style={{ marginTop: 6 }}>{bx.map((b, i) => <React.Fragment key={b.st}>{i > 0 && <span className="arrow" aria-hidden="true">→</span>}<StageBox b={b} wait={!b.present && !ready} onClick={() => ready && (location.hash = `#trace/${c.id}/summary`)} /></React.Fragment>)}</div>
         <div className="kpis" style={{ marginTop: 12 }}>{kp.map(([v, l]) => <div key={l} className="kpi" style={{ boxShadow: 'none' }}><div className="v" style={{ fontSize: 19 }}>{v}</div><div className="l">{l}</div></div>)}</div>
@@ -285,7 +285,7 @@ function Summary({ c, d, secs, onReview, update }: { c: CaseMeta; d: TraceData; 
       </div>
       <div className="sgrid">
         <div className="card pad">
-          <div className="spread"><h3 style={{ margin: 0 }}>AI review <span className="ai">Gemini</span></h3>
+          <div className="spread"><h3 style={{ margin: 0 }}>AI review <span className="ai">SFS AI</span></h3>
             <div className="row"><span className="small muted">{ai?.at ? 'Checked ' + new Date(ai.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</span><button className="btn ghost sm" onClick={onReview} disabled={!!ai && !ai.at && !ai.error}>{ai?.at ? 'Run again' : 'Run review'}</button></div></div>
           {ai && !ai.at && !ai.error ? <div className="proc" style={{ marginTop: 12 }}><span className="spin" /><span className="sub">Reviewing the linked documents…</span></div>
             : ai?.error ? <div className="note red" style={{ marginTop: 10 }}>{ai.error}</div> : null}
@@ -297,7 +297,7 @@ function Summary({ c, d, secs, onReview, update }: { c: CaseMeta; d: TraceData; 
               <ul>{breaks.map(f => <li key={f.key}><b style={{ color: 'var(--red)' }}>✕</b><span><b>{f.stage ? stageLabel(f.stage, sea) : 'Chain'}</b> · {f.title}</span></li>)}
                 {!breaks.length && <li className="muted">No break found.</li>}</ul></div>
           </div>
-          {ai?.narrative && <details className="fold" style={{ marginTop: 12 }}><summary className="small">Gemini's summary</summary><p className="sub" style={{ marginTop: 6, color: 'var(--ink)', whiteSpace: 'pre-wrap' }}>{ai.narrative}</p></details>}
+          {ai?.narrative && <details className="fold" style={{ marginTop: 12 }}><summary className="small">SFS AI summary</summary><p className="sub" style={{ marginTop: 6, color: 'var(--ink)', whiteSpace: 'pre-wrap' }}>{ai.narrative}</p></details>}
         </div>
         <div className="card pad">
           <h3>Issues to resolve</h3>

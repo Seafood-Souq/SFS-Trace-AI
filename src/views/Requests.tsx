@@ -6,7 +6,7 @@ import type { Settings } from '../lib/store';
 import type { TraceData } from '../lib/traceData';
 import { shortCo } from '../lib/traceData';
 import type { RSection } from '../lib/resolve';
-import { requestsFor, sendRequest, fetchRequest, fetchRequestFile, formLink } from '../lib/requests';
+import { requestsFor, sendRequest, fetchRequest, fetchRequestFile, formLink as rawLink, isPrivatePreview, publicBase, previewForm } from '../lib/requests';
 import { fmtDate } from '../lib/normalize';
 import { Sev, copyText, type PickedFile } from '../components/ui';
 
@@ -16,6 +16,11 @@ const plusDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString(
 
 export function Requests(p: P) {
   const { c, update } = p;
+  const [srv, setSrv] = useState<string | null>(null);
+  useEffect(() => { publicBase().then(setSrv); }, []);
+  const base = p.settings.publicUrl || srv || undefined;
+  const formLink = (t: string) => rawLink(t, base);
+  const privateLink = isPrivatePreview(location.href);
   const reqs = requestsFor(c);
   const saveReq = (r: SupplierRequest) => update(x => ({ ...x, requests: [...(x.requests ?? []).filter(y => y.who !== r.who), r] }));
   // replies: check the server while a form is out
@@ -38,9 +43,10 @@ export function Requests(p: P) {
   return (
     <div>
       <div className="sub" style={{ marginBottom: 14 }}>One smart form link per supplier, with only the items you chose. No login, account or cost for them. Answers return to this trace and close the issues. Internal documents are never shared.</div>
+      {privateLink && <div className="note amber" style={{ marginBottom: 14 }}><b>Send supplier requests from the published app, not this preview.</b> This is AI Studio's private preview address: anyone else is asked to sign in to Google before the page opens, and forms made here are kept on the preview server. Publish the app in AI Studio (Publish, top right) and work from its public address; the smart form there needs no password or sign-in.</div>}
       {!reqs.length ? (
         <div className="card pad" style={{ textAlign: 'center' }}><h3>No requests yet</h3><p className="sub" style={{ margin: '6px 0 12px' }}>On the Resolve step, choose "Ask" on a field to add it to that supplier's request.</p><a className="btn ghost" href={`#trace/${c.id}/resolve`}>Go to Resolve</a></div>
-      ) : <div className="rq">{reqs.map(r => <Card key={r.who} r={r} {...p} save={saveReq} />)}</div>}
+      ) : <div className="rq">{reqs.map(r => <Card key={r.who} r={r} {...p} save={saveReq} formLink={formLink} />)}</div>}
       <div className="spread" style={{ marginTop: 20 }}>
         <a className="btn ghost" href={`#trace/${c.id}/resolve`}>← Back to Resolve</a>
         <a className="btn" href={`#trace/${c.id}/report`}>Continue to report →</a>
@@ -49,7 +55,7 @@ export function Requests(p: P) {
   );
 }
 
-function Card({ r, c, d, secs, update, settings, profiles, setProfiles, showToast, onAddFiles, save }: P & { r: SupplierRequest; save: (r: SupplierRequest) => void }) {
+function Card({ r, c, d, secs, update, settings, profiles, setProfiles, showToast, onAddFiles, save, formLink }: P & { r: SupplierRequest; save: (r: SupplierRequest) => void; formLink: (t: string) => string }) {
   const prof = profiles.find(x => pkey(x.party) === pkey(r.who));
   const [to, setTo] = useState(r.contact ?? prof?.contact ?? '');
   const [replyBy, setReplyBy] = useState(r.replyBy ?? plusDays(5));
@@ -71,7 +77,7 @@ function Card({ r, c, d, secs, update, settings, profiles, setProfiles, showToas
       const link = formLink(res.token);
       if (mode === 'link') { copyText(link); showToast('Link copied. Paste it into your message to ' + shortCo(r.who)); }
       if (mode === 'email') { location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(`Information needed for lot ${c.lot}`)}&body=${encodeURIComponent(`Hello,\n\n${msg ? msg + '\n\n' : ''}For our traceability check on lot ${c.lot}${d.product ? ` (${d.product})` : ''} we need ${items.length} item${items.length > 1 ? 's' : ''} from you. Please answer here, no login needed:\n${link}\n\n${replyBy ? `Please reply by ${fmtDate(replyBy)}.\n\n` : ''}Thank you,\n${settings.name || ''}\n${from}`)}`; }
-      if (mode === 'preview') location.hash = `#form/${res.token}?preview`;
+      if (mode === 'preview') previewForm(res.token);
     } catch (e: any) { showToast(String(e?.message ?? e)); } finally { setBusy(''); }
   };
   // bring the answers into the trace: a text record of the reply, the files, and the asks marked answered
@@ -125,7 +131,7 @@ function Card({ r, c, d, secs, update, settings, profiles, setProfiles, showToas
       {r.status === 'replied' && <div className="note green" style={{ marginTop: 12 }}>{r.replyName ? `${r.replyName}${r.replyEmail ? ' (' + r.replyEmail + ')' : ''} answered` : 'Answered'}. {r.applied ? 'The answers are in the trace.' : 'Add the answers to the trace: the reply and its files are read like any document.'}</div>}
       <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
         {busy && <span className="small muted">{busy}</span>}
-        <button className="btn ghost sm" disabled={!!busy} onClick={() => r.token ? (location.hash = `#form/${r.token}?preview`) : send('preview')}>Preview</button>
+        <button className="btn ghost sm" disabled={!!busy} onClick={() => r.token ? previewForm(r.token) : send('preview')}>Preview</button>
         {r.status === 'replied' ? <button className="btn sm" disabled={!!busy || r.applied} onClick={apply}>{r.applied ? 'Added to the trace' : 'Add answers to the trace'}</button> : <>
           <button className="btn ghost sm" disabled={!!busy} onClick={() => send('link')}>{draft ? 'Copy link' : 'Update and copy link'}</button>
           <button className="btn sm" disabled={!!busy} onClick={() => send('email')}>{draft ? 'Send by email' : 'Email again'}</button></>}

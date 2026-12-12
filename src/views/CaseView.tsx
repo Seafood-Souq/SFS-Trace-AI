@@ -98,7 +98,7 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
         <div>
           <div className="h1">{c.name}</div>
           <div className="sub">{t?.product ? t.product + ' · ' : ''}{counts.done} of {counts.total} documents read{elapsed ? ` in ${elapsed} min` : ''}{c.requestedAt ? ` · request received ${new Date(c.requestedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}
-            {tok.calls > 0 && (() => { const k = caseCost(c); return <span title={`Gemini at list price (${PRICES_AS_OF}): reading ${fmtUsd(k.reading)}, AI review ${fmtUsd(k.review)}, KDE check ${fmtUsd(k.kde)} · ${k.calls} calls · ${fmtN(tok.input)} tokens in, ${fmtN(tok.output + tok.thinking)} out${k.unknownModels.length ? ` · no price for ${k.unknownModels.join(', ')}` : ''}`}> · AI cost <b>{fmtUsd(k.usd)}</b>{k.unknownModels.length ? '+' : ''}</span>; })()}
+            {tok.calls > 0 && (() => { const k = caseCost(c); return <span title={`SFS AI at list price (${PRICES_AS_OF}): reading ${fmtUsd(k.reading)}, AI review ${fmtUsd(k.review)}, KDE check ${fmtUsd(k.kde)} · ${k.calls} calls · ${fmtN(tok.input)} tokens in, ${fmtN(tok.output + tok.thinking)} out${k.unknownModels.length ? ` · no price for ${k.unknownModels.join(', ')}` : ''}`}> · AI cost <b>{fmtUsd(k.usd)}</b>{k.unknownModels.length ? '+' : ''}</span>; })()}
             {' · '}<select className="commsel" value={c.standard ?? 'auto'} onChange={e => update(x => ({ ...x, standard: e.target.value as any }))} title="Commodity: decides the standard, events and KDEs">
               <option value="auto">{std.id === 'fsma' ? 'Other food' : std.id === 'gdst_farm' ? 'Seafood, farmed' : 'Seafood, wild-caught'} (detected)</option>
               <option value="gdst_wild">Seafood, wild-caught</option><option value="gdst_farm">Seafood, farmed</option><option value="fsma">Other food</option>
@@ -127,9 +127,9 @@ export function CaseView({ c, update, running, onRetry, onSkip, onStop, onAddFil
 
       {(c.status === 'processing' || running || counts.queued > 0 || counts.reading > 0) && (
         <div className="card pad" style={{ marginTop: 12 }}>
-          <div className="proc"><span className="spin" /><div className="grow"><b>Reading documents with Gemini</b> <span className="muted small">· {counts.done} done, {counts.reading} reading, {counts.queued} waiting{c.docs.filter(d => d.status === 'skipped' && d.note?.startsWith('Looks like')).length ? `, ${c.docs.filter(d => d.status === 'skipped' && d.note?.startsWith('Looks like')).length} templates/photos not sent` : ''}{counts.failed ? `, ${counts.failed} failed` : ''}. Scans and handwriting take longer. You can look around while it works.</span>
+          <div className="proc"><span className="spin" /><div className="grow"><b>Reading documents with SFS AI</b> <span className="muted small">· {counts.done} done, {counts.reading} reading, {counts.queued} waiting{c.docs.filter(d => d.status === 'skipped' && d.note?.startsWith('Looks like')).length ? `, ${c.docs.filter(d => d.status === 'skipped' && d.note?.startsWith('Looks like')).length} templates/photos not sent` : ''}{counts.failed ? `, ${counts.failed} failed` : ''}. Scans and handwriting take longer. You can look around while it works.</span>
             <div className="progress" style={{ marginTop: 8 }}><span style={{ width: pct + '%' }} /></div>
-            {pace && pace.pausedForMs > 0 && <div className="small" style={{ marginTop: 8, color: 'var(--amber)', fontWeight: 600 }}>Gemini asked us to slow down (rate limit). Waiting {Math.ceil(pace.pausedForMs / 1000)}s, then reading {pace.limit} at a time. Nothing is lost; files are retried automatically.</div>}
+            {pace && pace.pausedForMs > 0 && <div className="small" style={{ marginTop: 8, color: 'var(--amber)', fontWeight: 600 }}>SFS AI asked us to slow down (rate limit). Waiting {Math.ceil(pace.pausedForMs / 1000)}s, then reading {pace.limit} at a time. Nothing is lost; files are retried automatically.</div>}
             {pace && !pace.pausedForMs && pace.limit < pace.max && <div className="small muted" style={{ marginTop: 8 }}>Reading {pace.limit} at a time (slowed down after a rate limit; speeds up again after 2 quiet minutes).</div>}</div>
             <button className="btn ghost sm" onClick={onStop}>Pause</button></div>
         </div>
@@ -355,7 +355,7 @@ function Overview({ c, m, t, findings, openDoc, goChecks, goKdes, onReview }: { 
         </div>
         <div className="stack">
           <div className="card pad">
-            <div className="spread"><h3 style={{ margin: 0 }}>AI review <span className="ai">Gemini</span></h3><button className="link" onClick={onReview}>{ai?.at ? 'Run again' : ai ? '' : 'Run review'}</button></div>
+            <div className="spread"><h3 style={{ margin: 0 }}>AI review <span className="ai">SFS AI</span></h3><button className="link" onClick={onReview}>{ai?.at ? 'Run again' : ai ? '' : 'Run review'}</button></div>
             {ai && !ai.at && !ai.error ? <div className="proc" style={{ marginTop: 12 }}><span className="spin" /><span className="sub">Reviewing the linked documents…</span></div>
               : ai?.error ? <div className="note red" style={{ marginTop: 10 }}>{ai.error}</div>
               : ai?.narrative ? <p className="sub" style={{ marginTop: 10, color: 'var(--ink)', whiteSpace: 'pre-wrap' }}>{ai.narrative}</p>
@@ -705,7 +705,7 @@ export function CostCard({ c }: { c: CaseMeta }) {
         {k.kde > 0 && <><dt>KDE check</dt><dd>{fmtUsd(k.kde)}</dd></>}
         {k.byModel.map(r => <React.Fragment key={r.model}><dt className="muted">{r.model}</dt><dd className="muted">{r.usage.calls} calls · {fmtK(r.usage.input)} in · {fmtK(r.usage.output + r.usage.thinking)} out{r.usd !== undefined ? ' · ' + fmtUsd(r.usd) : ' · price not known'}</dd></React.Fragment>)}
       </dl>
-      <div className="small muted" style={{ marginTop: 6 }}>Gemini paid list prices ({PRICES_AS_OF}), from the token counts Google returned. Your Google Cloud bill is the final word.</div>
+      <div className="small muted" style={{ marginTop: 6 }}>AI cost at list prices ({PRICES_AS_OF}), from the token counts recorded on each call. Your Google Cloud bill is the final word.</div>
       <button className="link small" style={{ marginTop: 4 }} onClick={() => download(`${alnum(c.name)}_AI_usage.csv`, '\ufeff' + usageCsv(c), 'text/csv')}>Download usage per document (.csv)</button>
     </div>
   );

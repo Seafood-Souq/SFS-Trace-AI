@@ -31,7 +31,7 @@ const ipOf = (req: Request) => String(req.headers['x-forwarded-for'] ?? req.sock
 
 export function installAuth(app: express.Express) {
   // whether a password is needed, and whether the token the app holds is still good
-  app.get('/api/auth', (req, res) => res.json({ required: authEnabled(), ok: !authEnabled() || validToken(tokenOf(req)) }));
+  app.get('/api/auth', (req, res) => res.json({ required: authEnabled(), ok: !authEnabled() || validToken(tokenOf(req)), publicUrl: process.env.SFS_PUBLIC_URL || null }));
   if (!authEnabled()) { console.warn('SFS_PASSWORD is not set: the app is open to anyone with the link.'); return; }
   app.post('/api/login', express.json({ limit: '10kb' }), (req, res) => {
     const ip = ipOf(req), now = Date.now(), t = tries.get(ip);

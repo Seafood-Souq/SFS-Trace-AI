@@ -16,7 +16,19 @@ export function requestsFor(c: CaseMeta): SupplierRequest[] {
   return [...by.values()].filter(r => r.items.length || r.status !== 'draft');
 }
 
-export const formLink = (token: string) => `${location.origin}${location.pathname}#form/${token}`;
+/** Where suppliers open the form. AI Studio's own preview address (ais-dev-…) asks for a Google sign-in, so links use the
+ *  published address: Profile and settings, else SFS_PUBLIC_URL on the server, else this page's address. */
+const clean = (u: string) => u.trim().replace(/#.*$/, '').replace(/\/?$/, '/');
+export const formLink = (token: string, base?: string) => `${base ? clean(base) : location.origin + location.pathname}#form/${token}`;
+export const isPrivatePreview = (link: string) => /\/\/ais-dev-[^/]*\.run\.app/i.test(link);
+let serverBase: string | null | undefined;
+export async function publicBase(): Promise<string | null> {
+  if (serverBase === undefined) serverBase = await apiFetch('/api/auth').then(r => r.json()).then(j => j.publicUrl ?? null).catch(() => null);
+  return serverBase ?? null;
+}
+/** Remember the page to return to from a form preview (AI Studio's frame does not keep a usable history). */
+export const previewForm = (token: string) => { try { sessionStorage.setItem('sfs.formReturn', location.hash); } catch { /* storage off */ } location.hash = `#form/${token}?preview`; };
+export const formReturn = () => { try { return sessionStorage.getItem('sfs.formReturn') || '#traces'; } catch { return '#traces'; } };
 
 export async function sendRequest(c: CaseMeta, r: SupplierRequest, from: string, product?: string): Promise<{ token: string }> {
   const res = await apiFetch('/api/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' },

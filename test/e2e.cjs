@@ -88,6 +88,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const link = await page.$eval('.reqcard input.mono', e => e.value).catch(() => '');
   console.log('form link:', link);
   await shot('11-request-sent');
+  const back0 = await page.evaluate(() => location.hash);
+  await click('(.//div[contains(@class,"reqcard")]//button[.="Preview"])[1]', 1500);
+  await shot('11b-preview', false);
+  await click('.//a[contains(., "Back to SFS Trace")]', 1200);
+  console.log('preview back returns to requests:', (await page.evaluate(() => location.hash)) === back0);
   if (link) {
     const sup = await browser.createBrowserContext().then(ctx => ctx.newPage());   // a separate browser: no sign-in, no data
     watch(sup);

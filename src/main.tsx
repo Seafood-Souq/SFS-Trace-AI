@@ -4,6 +4,7 @@ import App from './App';
 import { Login } from './views/Login';
 import { SupplierForm } from './views/SupplierForm';
 import { apiFetch } from './lib/auth';
+import { formReturn } from './lib/requests';
 import './styles.css';
 
 const formOf = () => { const m = location.hash.match(/^#form\/([\w-]+)(\?preview)?/); return m ? { token: m[1], preview: !!m[2] } : null; };
@@ -21,7 +22,7 @@ function Root() {
     window.addEventListener('hashchange', hc);
     return () => { window.removeEventListener('sfs-signed-out', out); window.removeEventListener('hashchange', hc); };
   }, []);
-  if (form) return <SupplierForm key={form.token} token={form.token} preview={form.preview} onBack={state === 'ok' && form.preview ? () => history.back() : undefined} />;
+  if (form) return <SupplierForm key={form.token} token={form.token} preview={form.preview} onBack={state === 'ok' && form.preview ? () => { location.hash = formReturn(); } : undefined} />;
   if (state === 'checking') return null;
   if (state === 'login') return <Login onDone={() => setState('ok')} />;
   return <App />;

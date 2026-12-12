@@ -35,7 +35,7 @@ export function NewTrace({ onCreate, aiReady, settings, setSettings }: {
     <div className="page" style={{ maxWidth: 860 }}>
       <div className="h1">New trace</div>
       <div className="sub" style={{ margin: '4px 0 18px' }}>Drop everything you have for this trace: emails with attachments, packing lists, bills of lading, goods receipts, warehouse exports, PODs, factory records, catch certificates, handwritten scans. Nothing needs to be renamed or reformatted.</div>
-      {!aiReady && <div className="note red" style={{ marginBottom: 14 }}><b>Gemini is not connected.</b> Files can be uploaded and filed now; add <span className="mono">GEMINI_API_KEY</span> in AI Studio → Secrets before you run the trace.</div>}
+      {!aiReady && <div className="note red" style={{ marginBottom: 14 }}><b>SFS AI is not connected.</b> Files can be uploaded and filed now; add <span className="mono">GEMINI_API_KEY</span> in AI Studio → Secrets before you run the trace.</div>}
       <DropZone onFiles={add} />
       {files.length > 0 && (
         <div className="card pad" style={{ marginTop: 14 }}>

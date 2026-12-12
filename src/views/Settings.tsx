@@ -31,13 +31,16 @@ export function Settings({ settings, setSettings, ai, auth, cases, onClear, onRe
             <option value="auto">Detect from the documents</option><option value="gdst_wild">Seafood, wild-caught (GDST 1.2)</option><option value="gdst_farm">Seafood, farmed (GDST 1.2)</option><option value="fsma">Other food (FSMA 204)</option></select></label>
           <label><span className="lbl">Next trace number</span><input className="in" type="number" min={1} value={settings.nextId ?? 1} onChange={e => setSettings({ ...settings, nextId: Math.max(1, Number(e.target.value) || 1) })} /></label>
         </div>
+        <label style={{ display: 'grid', gap: 5, marginTop: 12 }}><span className="lbl">Public address for supplier links (optional)</span>
+          <input className="in mono" value={settings.publicUrl ?? ''} onChange={e => setSettings({ ...settings, publicUrl: e.target.value.trim() || undefined })} placeholder="e.g. https://sfs-trace.ai.studio" /></label>
+        <div className="small muted" style={{ marginTop: 4 }}>Only needed when the published app has a second address (e.g. a custom ai.studio name) that you want in the links. It must point to this same app. Leave empty to use the address you are on.{/ais-dev-/.test(location.host) ? ' You are on AI Studio\'s private preview address now: send supplier requests from the published app.' : ''}</div>
         <div className="small muted" style={{ marginTop: 8 }}>Kept in this browser. Trace IDs use your organisation's initials, e.g. {((settings.company ?? '').replace(/\(.*?\)/g, '').split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).map(w => w[0].toUpperCase()).join('').slice(0, 4) || 'SFS')}-{String(settings.nextId ?? 1).padStart(4, '0')}.</div>
         {auth && <div className="row" style={{ justifyContent: 'flex-end', marginTop: 10 }}><button className="btn ghost sm" onClick={onSignOut}>Sign out</button></div>}
       </div>
       <div className="card pad" style={{ marginTop: 14 }}>
         <b>Processing details</b>
         <div className="sub" style={{ marginTop: 6 }}>
-          {!ai ? 'Checking Gemini…' : !ai.ready ? <span style={{ color: 'var(--red-d)' }}>Gemini key missing: add GEMINI_API_KEY in AI Studio Secrets.</span> : <>{ai.mock ? 'Mock AI (test mode)' : 'Gemini connected'} · scans {ai.model} · typed documents {ai.lite ?? ai.model}{ai.thinking ? ` · thinking ${ai.thinking}` : ''}.</>}
+          {!ai ? 'Checking SFS AI…' : !ai.ready ? <span style={{ color: 'var(--red-d)' }}>SFS AI key missing: add GEMINI_API_KEY in AI Studio Secrets.</span> : ai.mock ? 'SFS AI in test mode (stored answers)' : 'SFS AI connected: scans and handwriting with the full model, typed documents with the fast model.'}
         </div>
         {last && <div className="sub" style={{ marginTop: 4 }}>Last trace{last.traceId ? ` (${last.traceId})` : ''}: {mins ? `read in ${mins} min · ` : ''}{k2(tokIn)} in / {k2(tokOut)} out tokens{k && k.calls ? ` · ${fmtUsd(k.usd)} at list price` : ''}. All traces: {fmtUsd(allCost)}.</div>}
         {last && <button className="btn ghost sm" style={{ marginTop: 10 }} disabled={!flagged.length} onClick={() => onReread(last.id, flagged.map(d => d.id))}>Re-read flagged documents (full model){flagged.length ? ` · ${flagged.length}` : ''}</button>}

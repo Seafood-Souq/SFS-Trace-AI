@@ -119,7 +119,7 @@ export default function App() {
             return;
           }
           if (msg.startsWith('[rate]') && !ctrl.signal.aborted) {
-            patchDoc(cid, d.id, { status: 'queued', error: undefined, note: 'Waiting: Gemini rate limit, will retry.' });
+            patchDoc(cid, d.id, { status: 'queued', error: undefined, note: 'Waiting: SFS AI rate limit, will retry.' });
             casesRef.current = casesRef.current.map(cc => (cc.id === cid ? { ...cc, docs: cc.docs.map(x => (x.id === d.id ? { ...x, status: 'queued' } : x)) } : cc));
             await new Promise(r => setTimeout(r, 30000));
             continue;
@@ -308,7 +308,7 @@ export default function App() {
           <button className="btn ghost sm" disabled={resetting} onClick={() => setResetOpen(false)}>Cancel</button>
           <button className="btn sm" style={{ background: 'var(--red)' }} disabled={resetting} onClick={resetAll}>{resetting ? 'Clearing…' : 'Clear everything'}</button>
         </>}>
-          <div className="sub">For demos: removes all {cases.length} trace{cases.length !== 1 ? 's' : ''} and filed shipments, their uploaded files, supplier requests and answers, your report edits and all supplier profiles from this browser and from the app's server. Your original files and your Gemini settings are not touched. This cannot be undone.</div>
+          <div className="sub">For demos: removes all {cases.length} trace{cases.length !== 1 ? 's' : ''} and filed shipments, their uploaded files, supplier requests and answers, your report edits and all supplier profiles from this browser and from the app's server. Your original files and your AI settings are not touched. This cannot be undone.</div>
         </Modal>
       )}
     </div>

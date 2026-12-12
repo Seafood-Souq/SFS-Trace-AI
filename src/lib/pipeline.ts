@@ -38,7 +38,7 @@ export function docsFor(parts: Part[], existing: Part[] = []): Doc[] {
     else if (p.skipped) d.status = 'skipped';
     else if (p.kind === 'unsupported') d.status = 'unsupported';
     else if (p.kind === 'archive') { d.status = 'skipped'; d.note = p.note ?? 'Archive unpacked'; }
-    else if (NOT_EVIDENCE.test(p.name)) { d.status = 'skipped'; d.note = 'Looks like a procedure, form template or photo set rather than trace evidence, so it was not sent to Gemini. Use "Read anyway" if it matters.'; }
+    else if (NOT_EVIDENCE.test(p.name)) { d.status = 'skipped'; d.note = 'Looks like a procedure, form template or photo set rather than trace evidence, so it was not sent to SFS AI. Use "Read anyway" if it matters.'; }
     else if (p.hash && seen.has(p.hash)) { d.status = 'skipped'; p.dupOf = seen.get(p.hash)!.id; d.note = `Same file as ${seen.get(p.hash)!.name}${seen.get(p.hash)!.path ? ' in ' + seen.get(p.hash)!.path : ''}, read once.`; }
     else if (['pdf', 'sheet', 'docx', 'image'].includes(p.kind) && sameCopy(p)) { const o = sameCopy(p)!; d.status = 'skipped'; p.dupOf = o.id; d.note = `Another copy of ${o.name} (same name and size), read once. Use "Read again" if it is a different version.`; }
     if (p.hash && !seen.has(p.hash) && d.status === 'queued') seen.set(p.hash, p);

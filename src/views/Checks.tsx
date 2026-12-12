@@ -60,7 +60,7 @@ const SECTIONS: { cat: FindingCat; title: string; hint: string }[] = [
   { cat: 'break', title: 'Where the trace breaks', hint: 'Lot code lost, mixed pallets, links that do not match' },
   { cat: 'quantity', title: 'Quantities and stock', hint: 'Counts that do not reconcile between documents' },
   { cat: 'documents', title: 'Documents', hint: 'Files missing, empty or hard to read' },
-  { cat: 'ai', title: 'Also spotted by the AI review', hint: 'Gemini cross-reading the linked documents' },
+  { cat: 'ai', title: 'Also spotted by the AI review', hint: 'SFS AI cross-reading the linked documents' },
 ];
 
 interface Act {
